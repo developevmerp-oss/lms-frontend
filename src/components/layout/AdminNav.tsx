@@ -23,6 +23,7 @@ import {
   X,
   User,
   LogOut,
+  Kanban,
 } from 'lucide-react';
 import { ProfileUpdateModal } from '@/components/profile/ProfileUpdateModal';
 
@@ -35,6 +36,8 @@ interface AdminNavProps {
 const getAdminPageTitle = (path: string, customTitle?: string): string => {
   if (customTitle) return customTitle;
   if (!path) return 'Admin Command Center';
+  if (path.startsWith('/admin/assistant')) return 'AI Admin Assistant';
+  if (path.startsWith('/admin/crm')) return 'CRM & Lead Pipeline';
   if (path === '/admin/dashboard' || path === '/admin') return 'Admin Command Center';
   if (path.startsWith('/admin/courses')) return 'Course Management';
   if (path.startsWith('/admin/students')) return 'Student Management & Engagement';
@@ -43,6 +46,9 @@ const getAdminPageTitle = (path: string, customTitle?: string): string => {
   if (path.startsWith('/admin/notifications')) return 'Targeted Broadcast Center';
   if (path.startsWith('/admin/webinar')) return 'Webinar Management & Leads CRM';
   if (path.startsWith('/admin/marketing')) return 'Marketing & Tracking Manager';
+  if (path.startsWith('/admin/ads')) return 'Meta & Google Ads Hub';
+  if (path.startsWith('/admin/workflows')) return 'Automation Workflows Engine';
+  if (path.startsWith('/admin/integrations')) return 'Integration Settings & Cost Ledger';
   if (path.startsWith('/admin/levels')) return 'Membership Level & Price Settings';
   if (path.startsWith('/admin/milestones')) return 'Milestone Management';
   if (path.startsWith('/admin/badges')) return 'Badge & Reward Management';
@@ -97,12 +103,16 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
 
   // Group 1: Students & CRM items (matching reference image exact order)
   const crmItems: NavItem[] = [
+    { name: 'CRM & Lead Pipeline', path: '/admin/crm', icon: Kanban },
     { name: 'All Students', path: '/admin/students', icon: Users },
     { name: 'Payment Transactions', path: '/admin/payments', icon: IndianRupee },
     { name: 'Student Sales (Art)', path: '/admin/sales', icon: ShoppingBag },
     { name: 'Broadcast Center', path: '/admin/notifications', icon: Bell },
     { name: 'Webinar Leads', path: '/admin/webinar', icon: Sparkles },
     { name: 'Marketing & Tracking', path: '/admin/marketing', icon: Megaphone },
+    { name: 'Meta & Google Ads', path: '/admin/ads', icon: Target },
+    { name: 'Automation Workflows', path: '/admin/workflows', icon: Sparkles },
+    { name: 'Integration Ledger', path: '/admin/integrations', icon: IndianRupee },
     { name: 'Level Settings', path: '/admin/levels', icon: Trophy },
     { name: 'Milestones', path: '/admin/milestones', icon: Target },
     { name: 'Badges & Rewards', path: '/admin/badges', icon: Award },
@@ -152,6 +162,7 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
   }, [pathname]);
 
   const isDashboardActive = isItemActive('/admin/dashboard');
+  const isAssistantActive = isItemActive('/admin/assistant');
   const isLeaderboardActive = isItemActive('/admin/leaderboard');
 
   return (
@@ -284,7 +295,7 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
             <img
               src="/favicon.png"
               alt="Ravishing Art"
-              className="w-9 h-9 sm:w-15 sm:h-15 object-contain shrink-0 group-hover:scale-105 transition-transform"
+              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 group-hover:scale-105 transition-transform"
               onError={(e) => {
                 (e.target as HTMLImageElement).src = '/brand-emblem.png';
               }}
@@ -315,6 +326,27 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
               className={`shrink-0 ${isDashboardActive ? 'text-[#9b2c16]' : 'text-stone-600'}`}
             />
             <span>Dashboard</span>
+          </Link>
+
+          {/* 2. AI Admin Assistant (Featured Tool) */}
+          <Link
+            href="/admin/assistant"
+            onClick={() => setMobileOpen(false)}
+            className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${isAssistantActive
+              ? 'bg-[#fff4ed] text-[#9b2c16] border border-[#f8dfd0]'
+              : 'text-stone-800 hover:text-stone-950 hover:bg-stone-50'
+              }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Sparkles
+                size={18}
+                className={`shrink-0 ${isAssistantActive ? 'text-[#9b2c16]' : 'text-[#c4431d]'}`}
+              />
+              <span className="truncate">AI Admin Assistant</span>
+            </div>
+            <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded-md bg-amber-100 text-[#942008] shrink-0">
+              AI
+            </span>
           </Link>
 
           {/* 2. Students & CRM (Collapsible Accordion) */}

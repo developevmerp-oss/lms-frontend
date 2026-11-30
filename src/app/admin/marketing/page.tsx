@@ -19,6 +19,10 @@ import {
   Layers,
   Sparkles,
   Loader2,
+  Share2,
+  Send,
+  Image as ImageIcon,
+  Key,
 } from "lucide-react";
 import { CardGridSkeleton, AdminTableSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
@@ -119,12 +123,33 @@ const EVENT_DEFINITIONS = [
 
 export default function AdminMarketingPage() {
   const { token, user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<"meta" | "ga4" | "google_ads" | "tiktok">("meta");
+  const [activeTab, setActiveTab] = useState<"meta" | "social" | "ga4" | "google_ads" | "tiktok">("meta");
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  // Social media state
+  const [socialPages, setSocialPages] = useState<any[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState<string>("");
+  const [socialTargetPlatform, setSocialTargetPlatform] = useState<"FACEBOOK_PAGE" | "INSTAGRAM_BUSINESS">("FACEBOOK_PAGE");
+  const [socialMessage, setSocialMessage] = useState("");
+  const [socialImageUrl, setSocialImageUrl] = useState("");
+  const [socialLink, setSocialLink] = useState("");
+  const [isPublishingSocial, setIsPublishingSocial] = useState(false);
+  const [socialPublishSuccess, setSocialPublishSuccess] = useState<string | null>(null);
+  const [socialPublishError, setSocialPublishError] = useState<string | null>(null);
+  const [socialInsights, setSocialInsights] = useState<any | null>(null);
+  const [socialLoading, setSocialLoading] = useState(false);
+  const [testTokenInput, setTestTokenInput] = useState("");
+  const [isTestingToken, setIsTestingToken] = useState(false);
+  const [tokenTestResult, setTokenTestResult] = useState<any | null>(null);
+
+  // Preflight state
+  const [preflightData, setPreflightData] = useState<any | null>(null);
+  const [isPreflightLoading, setIsPreflightLoading] = useState(false);
+  const [showPreflightModal, setShowPreflightModal] = useState(false);
 
   // Meta Pixel form state
   const [settingId, setSettingId] = useState<string | null>(null);
@@ -151,6 +176,104 @@ export default function AdminMarketingPage() {
   const showError = (msg: string) => {
     setErrorMsg(msg);
     setTimeout(() => setErrorMsg(""), 4500);
+  };
+
+  const fetchSocialData = async () => {
+    if (!token) return;
+    setSocialLoading(true);
+    try {
+      const [pagesRes, insightsRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/meta-social/pages`, { headers }),
+        fetch(`${API_BASE_URL}/meta-social/insights`, { headers }),
+      ]);
+      const pagesJson = await pagesRes.json();
+      const insightsJson = await insightsRes.json();
+      if (pagesJson.success && Array.isArray(pagesJson.data)) {
+        setSocialPages(pagesJson.data);
+        if (pagesJson.data.length > 0 && !selectedPageId) {
+          setSelectedPageId(pagesJson.data[0].id);
+        }
+      }
+      if (insightsJson.success && insightsJson.data) {
+        setSocialInsights(insightsJson.data);
+      }
+    } catch (err: any) {
+      console.error("Error loading social media data:", err);
+    } finally {
+      setSocialLoading(false);
+    }
+  };
+
+  const handlePublishPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !socialMessage.trim()) return;
+    setIsPublishingSocial(true);
+    setSocialPublishSuccess(null);
+    setSocialPublishError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/meta-social/publish-post`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          targetPlatform: socialTargetPlatform,
+          message: socialMessage.trim(),
+          imageUrl: socialImageUrl.trim() || undefined,
+          link: socialLink.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSocialPublishSuccess(data.message || "Post published successfully!");
+        setSocialMessage("");
+        setSocialImageUrl("");
+        setSocialLink("");
+        fetchSocialData();
+      } else {
+        setSocialPublishError(data.message || "Failed to publish post.");
+      }
+    } catch (err: any) {
+      setSocialPublishError(err?.message || "Network error while publishing post.");
+    } finally {
+      setIsPublishingSocial(false);
+    }
+  };
+
+  const handleTestToken = async () => {
+    if (!token) return;
+    setIsTestingToken(true);
+    setTokenTestResult(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/meta-social/test-connection`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ token: testTokenInput.trim() || undefined }),
+      });
+      const data = await res.json();
+      setTokenTestResult(data);
+    } catch (err: any) {
+      setTokenTestResult({ success: false, valid: false, error: err?.message });
+    } finally {
+      setIsTestingToken(false);
+    }
+  };
+
+  const handleRunPreflight = async () => {
+    if (!token) return;
+    setIsPreflightLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/meta-social/preflight`, { headers });
+      const data = await res.json();
+      if (data.success) {
+        setPreflightData(data);
+        setShowPreflightModal(true);
+      } else {
+        showError(data.message || "Preflight failed.");
+      }
+    } catch (err: any) {
+      showError(err?.message || "Failed to execute preflight.");
+    } finally {
+      setIsPreflightLoading(false);
+    }
   };
 
   const fetchSettings = async () => {
@@ -190,6 +313,12 @@ export default function AdminMarketingPage() {
       fetchSettings();
     }
   }, [token]);
+
+  useEffect(() => {
+    if (token && activeTab === "social") {
+      fetchSocialData();
+    }
+  }, [token, activeTab]);
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -334,7 +463,7 @@ export default function AdminMarketingPage() {
         <div className="flex gap-2 p-1.5 bg-white border border-[#ecdccb] rounded-2xl mb-8 shadow-sm overflow-x-auto">
           <button
             onClick={() => setActiveTab("meta")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === "meta"
                 ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-xs"
                 : "text-stone-600 hover:text-stone-900 hover:bg-[#fcfaf7]"
@@ -350,8 +479,25 @@ export default function AdminMarketingPage() {
           </button>
 
           <button
+            onClick={() => setActiveTab("social")}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+              activeTab === "social"
+                ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-xs"
+                : "text-stone-600 hover:text-stone-900 hover:bg-[#fcfaf7]"
+            }`}
+          >
+            <Share2 size={16} className={activeTab === "social" ? "text-white" : "text-[#c4431d]"} />
+            Social Media & Instagram
+            {socialPages.length > 0 && (
+              <span className="ml-1.5 px-2 py-0.5 text-xs font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 rounded-full">
+                {socialPages.length} Pages
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={() => setActiveTab("ga4")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === "ga4"
                 ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-xs"
                 : "text-stone-400 hover:text-stone-600 hover:bg-[#fcfaf7]"
@@ -366,7 +512,7 @@ export default function AdminMarketingPage() {
 
           <button
             onClick={() => setActiveTab("google_ads")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === "google_ads"
                 ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-xs"
                 : "text-stone-400 hover:text-stone-600 hover:bg-[#fcfaf7]"
@@ -381,7 +527,7 @@ export default function AdminMarketingPage() {
 
           <button
             onClick={() => setActiveTab("tiktok")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === "tiktok"
                 ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-xs"
                 : "text-stone-400 hover:text-stone-600 hover:bg-[#fcfaf7]"
@@ -395,7 +541,299 @@ export default function AdminMarketingPage() {
           </button>
         </div>
 
-        {activeTab !== "meta" ? (
+        {activeTab === "social" ? (
+          <div className="space-y-8 animate-fade-in">
+            {/* Social Header Banner */}
+            <div className="bg-white rounded-3xl border border-[#ecdccb] p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-stone-200/80">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#942008] via-[#c4431d] to-[#ea580c] text-white flex items-center justify-center shrink-0 shadow-md">
+                    <Share2 size={24} />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-stone-900">Meta Social Media & Instagram Publishing</h2>
+                    <p className="text-sm text-stone-500 mt-0.5">
+                      Publish posts directly to connected Facebook Pages & Instagram Business accounts via Graph API v27.0.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRunPreflight}
+                    disabled={isPreflightLoading}
+                    className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#942008] to-[#c4431d] hover:opacity-95 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                  >
+                    <ShieldCheck size={14} className={isPreflightLoading ? "animate-spin" : ""} />
+                    {isPreflightLoading ? "Auditing..." : "Safe Preflight Audit"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={fetchSocialData}
+                    disabled={socialLoading}
+                    className="px-4 py-2 text-xs font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw size={13} className={socialLoading ? "animate-spin" : ""} />
+                    Refresh Accounts
+                  </button>
+                </div>
+              </div>
+
+              {/* Connected Accounts Status */}
+              <div className="mt-6">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-3">
+                  Discovered Pages & Instagram Business Accounts
+                </h3>
+                {socialPages.length === 0 ? (
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start gap-3">
+                    <AlertCircle size={20} className="shrink-0 text-amber-600 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">No Meta Pages connected yet</p>
+                      <p className="text-xs text-amber-700 mt-1">
+                        Configure <code className="font-mono bg-white/70 px-1 py-0.5 rounded">META_SYSTEM_USER_TOKEN</code> or{" "}
+                        <code className="font-mono bg-white/70 px-1 py-0.5 rounded">META_PAGE_ACCESS_TOKEN</code> in your environment, or test your token below.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {socialPages.map((page: any) => (
+                      <div
+                        key={page.id}
+                        className={`p-4 rounded-2xl border transition-all ${
+                          selectedPageId === page.id
+                            ? "bg-[#faf6f0] border-[#c4431d] shadow-sm"
+                            : "bg-stone-50 border-stone-200"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="font-bold text-stone-900">{page.name}</div>
+                          <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Connected
+                          </span>
+                        </div>
+                        <div className="text-xs text-stone-500 mt-1 font-mono">Page ID: {page.id}</div>
+                        {page.instagram_business_account && (
+                          <div className="mt-2 pt-2 border-t border-stone-200/60 flex items-center gap-2 text-xs text-pink-700">
+                            <span className="font-semibold">Linked Instagram:</span>
+                            <span className="font-mono">@{page.instagram_business_account.username || page.instagram_business_account.id}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Social Post Composer */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 bg-white rounded-3xl border border-[#ecdccb] p-6 sm:p-8 shadow-sm">
+                <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
+                  <Send size={18} className="text-[#c4431d]" />
+                  <span>Publish New Social Media Post</span>
+                </h3>
+
+                {socialPublishSuccess && (
+                  <div className="mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm font-semibold flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                    <span>{socialPublishSuccess}</span>
+                  </div>
+                )}
+
+                {socialPublishError && (
+                  <div className="mb-4 p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-sm font-semibold flex items-center gap-2">
+                    <AlertCircle size={16} className="text-rose-600 shrink-0" />
+                    <span>{socialPublishError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handlePublishPost} className="space-y-5">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+                      Target Social Platform
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSocialTargetPlatform("FACEBOOK_PAGE")}
+                        className={`p-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                          socialTargetPlatform === "FACEBOOK_PAGE"
+                            ? "bg-blue-50 border-blue-500 text-blue-700 shadow-sm"
+                            : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                        Facebook Page Post
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSocialTargetPlatform("INSTAGRAM_BUSINESS")}
+                        className={`p-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                          socialTargetPlatform === "INSTAGRAM_BUSINESS"
+                            ? "bg-pink-50 border-pink-500 text-pink-700 shadow-sm"
+                            : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-pink-600"></span>
+                        Instagram Business Media
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+                      Post Message / Caption *
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={socialMessage}
+                      onChange={(e) => setSocialMessage(e.target.value)}
+                      placeholder="Announce masterclass, share student artwork, or post workshop updates..."
+                      className="w-full p-4 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
+                      required
+                    />
+                    <div className="text-right text-xs text-stone-400 mt-1">
+                      {socialMessage.length} characters
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+                      Image URL {socialTargetPlatform === "INSTAGRAM_BUSINESS" && <span className="text-rose-600">* (Required for Instagram)</span>}
+                    </label>
+                    <input
+                      type="url"
+                      value={socialImageUrl}
+                      onChange={(e) => setSocialImageUrl(e.target.value)}
+                      placeholder="https://your-domain.com/images/artwork.jpg"
+                      className="w-full p-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
+                      required={socialTargetPlatform === "INSTAGRAM_BUSINESS"}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+                      Link / Website URL (Optional)
+                    </label>
+                    <input
+                      type="url"
+                      value={socialLink}
+                      onChange={(e) => setSocialLink(e.target.value)}
+                      placeholder="https://www.ravishingarthub.com/courses"
+                      className="w-full p-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
+                    />
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={isPublishingSocial || !socialMessage.trim()}
+                      className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-sm shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-2 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {isPublishingSocial ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                      {isPublishingSocial ? "Publishing to Meta..." : "Publish Post Live"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              {/* Social Insights & Token Inspector */}
+              <div className="space-y-6">
+                {/* Insights Card */}
+                <div className="bg-white rounded-3xl border border-[#ecdccb] p-6 shadow-sm">
+                  <h3 className="font-bold text-stone-900 mb-4 flex items-center gap-2">
+                    <Sparkles size={18} className="text-amber-500" />
+                    <span>Audience & Engagement Insights</span>
+                  </h3>
+
+                  {socialInsights?.data ? (
+                    <div className="space-y-4">
+                      {socialInsights.data.page && (
+                        <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                          <div className="text-xs text-stone-500">Facebook Page Audience</div>
+                          <div className="text-lg font-bold text-stone-900 mt-1">
+                            {socialInsights.data.page.followers || socialInsights.data.page.fans || "Active"}
+                          </div>
+                          <div className="text-xs text-stone-400">Total Followers</div>
+                        </div>
+                      )}
+                      {socialInsights.data.instagram && (
+                        <div className="p-3 bg-pink-50 rounded-xl border border-pink-200">
+                          <div className="text-xs text-pink-700 font-semibold">Instagram Followers</div>
+                          <div className="text-lg font-bold text-pink-900 mt-1">
+                            {socialInsights.data.instagram.followers || 0}
+                          </div>
+                          <div className="text-xs text-pink-600 mt-0.5">
+                            {socialInsights.data.instagram.mediaCount || 0} media posts published
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-stone-500">
+                      Live insights display audience counts and post engagement when Page tokens are configured.
+                    </p>
+                  )}
+                </div>
+
+                {/* Token Health Tester */}
+                <div className="bg-white rounded-3xl border border-[#ecdccb] p-6 shadow-sm">
+                  <h3 className="font-bold text-stone-900 mb-2 flex items-center gap-2">
+                    <Key size={18} className="text-[#c4431d]" />
+                    <span>Meta Token Health Tester</span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mb-3">
+                    Verify validity, scopes, and expiration for any Meta Access Token.
+                  </p>
+
+                  <div className="space-y-3">
+                    <input
+                      type="password"
+                      value={testTokenInput}
+                      onChange={(e) => setTestTokenInput(e.target.value)}
+                      placeholder="Paste token or leave empty to test env token..."
+                      className="w-full p-2.5 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#c4431d]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleTestToken}
+                      disabled={isTestingToken}
+                      className="w-full py-2 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {isTestingToken ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                      {isTestingToken ? "Verifying..." : "Verify Token with Meta"}
+                    </button>
+
+                    {tokenTestResult && (
+                      <div
+                        className={`p-3 rounded-xl border text-xs ${
+                          tokenTestResult.valid
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : "bg-rose-50 border-rose-200 text-rose-800"
+                        }`}
+                      >
+                        <div className="font-bold">
+                          {tokenTestResult.valid ? "Token Valid & Active" : "Invalid Token"}
+                        </div>
+                        {tokenTestResult.scopes && (
+                          <div className="mt-1 text-xs">
+                            <strong>Permissions:</strong> {tokenTestResult.scopes.join(", ")}
+                          </div>
+                        )}
+                        {tokenTestResult.error && (
+                          <div className="mt-1 text-xs">{tokenTestResult.error}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : activeTab !== "meta" ? (
           <div className="bg-white rounded-3xl border border-[#ecdccb] p-12 text-center shadow-sm">
             <div className="w-16 h-16 bg-stone-100 text-stone-400 rounded-3xl flex items-center justify-center mx-auto mb-4">
               <Layers size={28} />
@@ -671,6 +1109,125 @@ export default function AdminMarketingPage() {
           </div>
         )}
         </>
+        )}
+
+        {/* Secure Connection Preflight Modal */}
+        {showPreflightModal && preflightData && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+            <div className="bg-white rounded-3xl border border-stone-200 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-6">
+              <div className="flex items-center justify-between pb-4 border-b border-stone-200">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#942008] to-[#c4431d] text-white flex items-center justify-center">
+                    <ShieldCheck size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-stone-900">Secure Meta Connection Preflight Audit</h3>
+                    <p className="text-xs text-stone-500">Audited at {new Date(preflightData.timestamp).toLocaleTimeString("en-IN")}</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowPreflightModal(false)}
+                  className="p-2 text-stone-400 hover:text-stone-700 rounded-xl hover:bg-stone-100 transition cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Environment Variables Audit */}
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-3">
+                  Environment Configuration Checklist (Render .env)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {Object.entries(preflightData.environmentCheck || {}).map(([key, val]: [string, any]) => (
+                    <div
+                      key={key}
+                      className={`p-2.5 rounded-xl border flex items-center justify-between ${
+                        val.present ? "bg-emerald-50/60 border-emerald-200" : "bg-rose-50/60 border-rose-200"
+                      }`}
+                    >
+                      <span className="font-mono text-stone-800">{key}</span>
+                      <span className={`font-semibold ${val.present ? "text-emerald-700" : "text-rose-700"}`}>
+                        {val.present ? (val.version ? `Present (${val.version})` : "Configured") : "Missing"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Token Validation & Health */}
+              <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-stone-800">Token Health & Validity</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-semibold ${
+                      preflightData.tokenValidation?.valid
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-rose-100 text-rose-800"
+                    }`}
+                  >
+                    {preflightData.tokenValidation?.valid ? "Token Active & Valid" : "Token Inactive / Not Configured"}
+                  </span>
+                </div>
+                {preflightData.tokenValidation?.expiresAt && (
+                  <div className="text-stone-600">
+                    <strong>Expiry:</strong> {preflightData.tokenValidation.expiresAt}
+                  </div>
+                )}
+                {preflightData.tokenValidation?.scopes && preflightData.tokenValidation.scopes.length > 0 && (
+                  <div className="text-stone-600">
+                    <strong>Granted Scopes:</strong>{" "}
+                    <span className="font-mono text-stone-800">{preflightData.tokenValidation.scopes.join(", ")}</span>
+                  </div>
+                )}
+                {preflightData.tokenValidation?.error && (
+                  <div className="text-rose-600">
+                    <strong>Diagnostics:</strong> {preflightData.tokenValidation.error}
+                  </div>
+                )}
+              </div>
+
+              {/* Channel Readiness Grid */}
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-3">
+                  Channel Readiness Assessment
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {Object.entries(preflightData.capabilities || {}).map(([chan, cap]: [string, any]) => (
+                    <div key={chan} className="p-3 bg-white rounded-xl border border-stone-200">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-bold uppercase tracking-wider text-stone-800">{chan}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            cap.status === "READY"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border border-amber-200"
+                          }`}
+                        >
+                          {cap.status}
+                        </span>
+                      </div>
+                      <div className="text-stone-500 text-xs">
+                        {cap.permissionGranted !== undefined && (
+                          <div>Permissions: {cap.permissionGranted ? "Granted" : "Missing scopes"}</div>
+                        )}
+                        {cap.instagramUsername && <div>Linked: @{cap.instagramUsername}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 text-right">
+                <button
+                  onClick={() => setShowPreflightModal(false)}
+                  className="px-5 py-2 text-xs font-bold text-white bg-stone-900 hover:bg-stone-800 rounded-xl transition cursor-pointer"
+                >
+                  Close Audit
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </main>
     </div>

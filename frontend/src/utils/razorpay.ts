@@ -87,7 +87,7 @@ export const processRazorpayPayment = async ({
     }
 
     // Helper: log cancellation or failure to backend
-    const logFailure = async (status: 'failed' | 'cancelled', reason: string, paymentId?: string) => {
+    const logFailure = async (status: 'failed' | 'cancelled' | 'pending', reason: string, paymentId?: string) => {
       try {
         await fetch(`${API_BASE_URL}/payments/record-failure`, {
           method: "POST",
@@ -164,9 +164,12 @@ export const processRazorpayPayment = async ({
       },
       modal: {
         ondismiss: () => {
-          console.log("User dismissed checkout window");
-          logFailure("cancelled", "User closed the payment window before completing payment");
-          if (onFailure) onFailure(new Error("Payment was cancelled by user. No amount was deducted."));
+          console.log("User closed or dismissed checkout window");
+          // Record modal dismissal separately as 'pending' with informative reason rather than declaring premature cancellation
+          logFailure("pending", "Checkout window closed by user; payment outcome pending verification");
+          if (onFailure) {
+            onFailure(new Error("Payment window closed. If you completed payment, please wait while we verify its status. Do not pay again until the previous transaction has been checked."));
+          }
         },
       },
       handler: async (response: any) => {
