@@ -21,6 +21,7 @@ import {
   Palette,
   LogOut,
   User,
+  Bot,
 } from 'lucide-react';
 import { ProfileUpdateModal } from '@/components/profile/ProfileUpdateModal';
 import { AccessLockModal } from '@/components/layout/AccessLockModal';
@@ -165,6 +166,15 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
       requiredLevel: 'General',
       requiredPoints: 0,
       description: 'Structured video masterclasses, assignments, and practical resin modules.',
+    },
+    {
+      name: 'AI Art Tutor',
+      path: '/student/assistant',
+      icon: Bot,
+      isAccessible: true,
+      requiredLevel: 'General',
+      requiredPoints: 0,
+      description: 'Ask Vraj — your 24/7 personal resin art mentor for step-by-step guidance, troubleshooting, and coursework help.',
     },
     {
       name: 'My Portfolio',

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { AdminNav } from "@/components/layout/AdminNav";
-import { Users, BookOpen, Bell, Trophy, TrendingUp, Heart, Send, Trash2, Plus, IndianRupee, Layers, ArrowRight, Search, ArrowUpDown, User, Eye, MoreHorizontal, X, Loader2 } from "lucide-react";
+import { Users, BookOpen, Bell, Trophy, TrendingUp, Heart, Send, Trash2, Plus, IndianRupee, Layers, ArrowRight, Search, ArrowUpDown, User, Eye, MoreHorizontal, X, Loader2, Sparkles } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { StatCardSkeleton, AdminTableSkeleton, CardGridSkeleton } from "@/components/ui/SkeletonLoader";
 
@@ -559,6 +559,35 @@ export default function AdminDashboard() {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* AI Admin Assistant Launcher Banner */}
+              <div className="bg-gradient-to-r from-[#fff7f2] via-[#fff1e7] to-[#fdede2] border border-[#f5ded0] rounded-2xl p-4 sm:p-5 shadow-[0_4px_20px_-8px_rgba(196,67,29,0.1)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#942008] to-[#c4431d] flex items-center justify-center text-white shadow-sm shadow-[#c4431d]/25 shrink-0">
+                    <Sparkles size={22} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm sm:text-base font-bold text-stone-900">
+                        AI Admin Assistant
+                      </h3>
+                      <span className="text-[10px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        Live Database Intelligence
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-600 mt-0.5">
+                      Ask questions in normal language about student registrations, monthly revenue, pending homework, or course enrollments.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/admin/assistant"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white text-xs sm:text-sm font-bold shadow-md shadow-[#c4431d]/25 transition-all hover:scale-[1.02] active:scale-95 shrink-0 cursor-pointer"
+                >
+                  <span>Launch Assistant</span>
+                  <ArrowRight size={14} />
+                </Link>
               </div>
 
               {/* Middle Bento Row: Revenue Chart + Level-Wise Breakdown */}

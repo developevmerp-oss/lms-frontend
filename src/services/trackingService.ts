@@ -1,10 +1,11 @@
 /**
  * Centralized Marketing & Conversion Tracking Service
- * Safely controls and fires Meta/Facebook Pixel events based on dynamic database configuration.
+ * Safely controls and fires Meta/Facebook Pixel & Google Analytics 4 (GA4) events
+ * based on dynamic database configuration and environment settings.
  * Fully decoupled and resilient: tracking issues will never break application functionality.
  */
 
-export interface MetaTrackingEvents {
+export interface TrackingEvents {
   pageView: boolean;
   viewContent: boolean;
   lead: boolean;
@@ -15,11 +16,18 @@ export interface MetaTrackingEvents {
   purchase: boolean;
 }
 
+export type MetaTrackingEvents = TrackingEvents;
+
 export interface PublicTrackingConfig {
   meta: {
     enabled: boolean;
     pixelId: string;
-    events: MetaTrackingEvents;
+    events: TrackingEvents;
+  };
+  googleAnalytics?: {
+    enabled: boolean;
+    measurementId: string;
+    events: TrackingEvents;
   };
 }
 
@@ -29,6 +37,10 @@ declare global {
     _fbq?: any;
     __fbq_initialized?: boolean;
     __fbq_last_pageview?: string;
+    gtag?: (...args: any[]) => void;
+    dataLayer?: any[];
+    __ga_initialized?: boolean;
+    __ga_last_pageview?: string;
   }
 }
 
@@ -48,17 +60,29 @@ class TrackingService {
         purchase: true,
       },
     },
+    googleAnalytics: {
+      enabled: false,
+      measurementId: "",
+      events: {
+        pageView: true,
+        viewContent: true,
+        lead: true,
+        registration: true,
+        contact: true,
+        booking: true,
+        checkout: true,
+        purchase: true,
+      },
+    },
   };
-
-  private initialized = false;
 
   /**
    * Update internal configuration loaded from public API
    */
   public setConfig(newConfig: PublicTrackingConfig) {
-    if (newConfig && newConfig.meta) {
-      this.config = {
-        meta: {
+    if (newConfig) {
+      if (newConfig.meta) {
+        this.config.meta = {
           enabled: Boolean(newConfig.meta.enabled),
           pixelId: (newConfig.meta.pixelId || "").trim(),
           events: {
@@ -71,9 +95,25 @@ class TrackingService {
             checkout: newConfig.meta.events?.checkout !== false,
             purchase: newConfig.meta.events?.purchase !== false,
           },
-        },
-      };
-      this.initialized = true;
+        };
+      }
+
+      if (newConfig.googleAnalytics) {
+        this.config.googleAnalytics = {
+          enabled: Boolean(newConfig.googleAnalytics.enabled),
+          measurementId: (newConfig.googleAnalytics.measurementId || "").trim(),
+          events: {
+            pageView: newConfig.googleAnalytics.events?.pageView !== false,
+            viewContent: newConfig.googleAnalytics.events?.viewContent !== false,
+            lead: newConfig.googleAnalytics.events?.lead !== false,
+            registration: newConfig.googleAnalytics.events?.registration !== false,
+            contact: newConfig.googleAnalytics.events?.contact !== false,
+            booking: newConfig.googleAnalytics.events?.booking !== false,
+            checkout: newConfig.googleAnalytics.events?.checkout !== false,
+            purchase: newConfig.googleAnalytics.events?.purchase !== false,
+          },
+        };
+      }
     }
   }
 
@@ -85,10 +125,15 @@ class TrackingService {
     return Boolean(this.config.meta.enabled && this.config.meta.pixelId);
   }
 
+  public isGAEnabled(): boolean {
+    const gaId = this.config.googleAnalytics?.measurementId || process.env.NEXT_PUBLIC_GA_ID;
+    return Boolean(gaId && (this.config.googleAnalytics?.enabled !== false));
+  }
+
   /**
    * Helper to execute fbq safely with event check
    */
-  private fireMetaEvent(eventName: string, eventFlag: keyof MetaTrackingEvents, data?: Record<string, any>) {
+  private fireMetaEvent(eventName: string, eventFlag: keyof TrackingEvents, data?: Record<string, any>) {
     try {
       if (!this.isMetaEnabled()) return;
       if (!this.config.meta.events[eventFlag]) return;
@@ -100,9 +145,25 @@ class TrackingService {
           window.fbq("track", eventName);
         }
       }
-    } catch (err) {
-      // Fail silently to never impact user experience
-    }
+    } catch (_) {}
+  }
+
+  /**
+   * Helper to execute GA gtag('event', ...) safely
+   */
+  private fireGAEvent(eventName: string, eventFlag: keyof TrackingEvents, params?: Record<string, any>) {
+    try {
+      if (!this.isGAEnabled()) return;
+      if (this.config.googleAnalytics?.events && !this.config.googleAnalytics.events[eventFlag]) return;
+
+      if (typeof window !== "undefined" && typeof window.gtag === "function") {
+        if (params && Object.keys(params).length > 0) {
+          window.gtag("event", eventName, params);
+        } else {
+          window.gtag("event", eventName);
+        }
+      }
+    } catch (_) {}
   }
 
   /**
@@ -110,9 +171,6 @@ class TrackingService {
    */
   public trackPageView(url?: string, title?: string) {
     try {
-      if (!this.isMetaEnabled()) return;
-      if (!this.config.meta.events.pageView) return;
-
       const currentPath = url || (typeof window !== "undefined" ? window.location.pathname + window.location.search : "");
       
       // Avoid duplicate instantaneous PageViews for the exact same URL
@@ -127,11 +185,22 @@ class TrackingService {
         page_path: currentPath,
         page_title: title || (typeof document !== "undefined" ? document.title : ""),
       });
+
+      // Update GA4 pageview
+      if (this.isGAEnabled() && typeof window !== "undefined" && typeof window.gtag === "function") {
+        const gaId = this.config.googleAnalytics?.measurementId || process.env.NEXT_PUBLIC_GA_ID;
+        if (gaId) {
+          window.gtag("config", gaId, {
+            page_path: currentPath,
+            page_title: title || (typeof document !== "undefined" ? document.title : ""),
+          });
+        }
+      }
     } catch (_) {}
   }
 
   /**
-   * Track ViewContent (e.g. Viewing course details, curriculum, subscription tiers)
+   * Track ViewContent / view_item (e.g. Viewing course details, curriculum, subscription tiers)
    */
   public trackViewContent(data: {
     id?: string;
@@ -147,10 +216,23 @@ class TrackingService {
       value: data.value,
       currency: data.currency || "INR",
     });
+
+    this.fireGAEvent("view_item", "viewContent", {
+      currency: data.currency || "INR",
+      value: data.value,
+      items: [
+        {
+          item_id: data.id,
+          item_name: data.name,
+          item_category: data.category || "Online Course",
+          price: data.value,
+        },
+      ],
+    });
   }
 
   /**
-   * Track Lead (e.g. Free webinar signup, inquiries, consultation bookings)
+   * Track Lead / generate_lead (e.g. Free webinar signup, inquiries, consultation bookings)
    */
   public trackLead(data?: { source?: string; value?: number; currency?: string }) {
     this.fireMetaEvent("Lead", "lead", {
@@ -158,15 +240,25 @@ class TrackingService {
       value: data?.value,
       currency: data?.currency || "INR",
     });
+
+    this.fireGAEvent("generate_lead", "lead", {
+      value: data?.value,
+      currency: data?.currency || "INR",
+      lead_source: data?.source || "Lead Form",
+    });
   }
 
   /**
-   * Track CompleteRegistration (e.g. New student account created)
+   * Track CompleteRegistration / sign_up (e.g. New student account created)
    */
   public trackRegistration(data?: { method?: string }) {
     this.fireMetaEvent("CompleteRegistration", "registration", {
       status: "completed",
       registration_method: data?.method || "email",
+    });
+
+    this.fireGAEvent("sign_up", "registration", {
+      method: data?.method || "email",
     });
   }
 
@@ -177,10 +269,14 @@ class TrackingService {
     this.fireMetaEvent("Contact", "contact", {
       content_name: data?.form || "Contact Form",
     });
+
+    this.fireGAEvent("contact", "contact", {
+      form_name: data?.form || "Contact Form",
+    });
   }
 
   /**
-   * Track Booking (e.g. Masterclass or 1-on-1 session booked)
+   * Track Booking / book_appointment (e.g. Masterclass or 1-on-1 session booked)
    */
   public trackBooking(data?: { service?: string; date?: string; value?: number; currency?: string }) {
     this.fireMetaEvent("Schedule", "booking", {
@@ -189,10 +285,17 @@ class TrackingService {
       value: data?.value,
       currency: data?.currency || "INR",
     });
+
+    this.fireGAEvent("book_appointment", "booking", {
+      service_name: data?.service || "Masterclass Booking",
+      appointment_date: data?.date,
+      value: data?.value,
+      currency: data?.currency || "INR",
+    });
   }
 
   /**
-   * Track InitiateCheckout (e.g. Opened Tier or Course checkout modal)
+   * Track InitiateCheckout / begin_checkout (e.g. Opened Tier or Course checkout modal)
    */
   public trackInitiateCheckout(data: {
     id?: string;
@@ -205,6 +308,18 @@ class TrackingService {
       content_name: data.name,
       value: data.value,
       currency: data.currency || "INR",
+    });
+
+    this.fireGAEvent("begin_checkout", "checkout", {
+      currency: data.currency || "INR",
+      value: data.value,
+      items: [
+        {
+          item_id: data.id,
+          item_name: data.name,
+          price: data.value,
+        },
+      ],
     });
   }
 
@@ -223,6 +338,13 @@ class TrackingService {
       value: data.value,
       currency: data.currency || "INR",
       num_items: data.items ? data.items.length : 1,
+    });
+
+    this.fireGAEvent("purchase", "purchase", {
+      transaction_id: data.transactionId,
+      value: data.value,
+      currency: data.currency || "INR",
+      items: data.items,
     });
   }
 }
