@@ -68,14 +68,21 @@ export const AiMentor = ({ skills }: AiMentorProps) => {
         </p>
       </div>
 
-      {/* Action Button */}
-      <div className="relative z-10 w-full md:w-auto shrink-0">
+      {/* Action Buttons */}
+      <div className="relative z-10 w-full md:w-auto shrink-0 flex items-center gap-2">
+        <Link
+          href="/student/assistant"
+          className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs sm:text-sm shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-1.5 transition-all hover:scale-[1.02] cursor-pointer"
+        >
+          <Sparkles size={14} />
+          <span>Ask AI Mentor</span>
+        </Link>
         <Link
           href="/student/courses"
-          className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs sm:text-sm shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-1.5 transition-all hover:scale-[1.02] cursor-pointer"
+          className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs sm:text-sm border border-stone-200 flex items-center justify-center gap-1 transition-all"
         >
-          <span>Start Mission</span>
-          <ArrowRight size={14} />
+          <span>Courses</span>
+          <ArrowRight size={13} />
         </Link>
       </div>
     </motion.div>

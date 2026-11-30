@@ -3,7 +3,7 @@
 import React, { useState, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "@/config/api";
-import { uploadMediaFile } from "@/utils/uploadFile";
+import { uploadMediaFile } from "../../utils/uploadFile";
 import {
   X,
   Camera,

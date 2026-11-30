@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeSelector } from "@/components/ui/ThemeSelector";
 import { MetaPixelProvider } from "@/components/marketing/MetaPixelProvider";
+import { GoogleAnalyticsProvider } from "@/components/marketing/GoogleAnalyticsProvider";
 import { ArtAdvisorChatbot } from "@/components/chat/ArtAdvisorChatbot";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -39,6 +40,7 @@ export default function RootLayout({
       <body className={`${inter.className} text-text-primary min-h-screen bg-background`}>
         <AuthProvider>
           <MetaPixelProvider />
+          <GoogleAnalyticsProvider />
           {children}
           <ArtAdvisorChatbot />
           {/* <ThemeSelector /> */}
