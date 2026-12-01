@@ -23,6 +23,8 @@ import {
   Send,
   Image as ImageIcon,
   Key,
+  Heart,
+  MessageCircle,
 } from "lucide-react";
 import { CardGridSkeleton, AdminTableSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
@@ -141,6 +143,13 @@ export default function AdminMarketingPage() {
   const [socialPublishSuccess, setSocialPublishSuccess] = useState<string | null>(null);
   const [socialPublishError, setSocialPublishError] = useState<string | null>(null);
   const [socialInsights, setSocialInsights] = useState<any | null>(null);
+  const [socialPosts, setSocialPosts] = useState<any[]>([]);
+  const [socialFeedMeta, setSocialFeedMeta] = useState<{
+    facebookCount: number;
+    instagramCount: number;
+    errors?: { facebook?: string; instagram?: string };
+  }>({ facebookCount: 0, instagramCount: 0 });
+  const [socialFeedFilter, setSocialFeedFilter] = useState<"all" | "facebook" | "instagram">("all");
   const [socialLoading, setSocialLoading] = useState(false);
   const [testTokenInput, setTestTokenInput] = useState("");
   const [isTestingToken, setIsTestingToken] = useState(false);
@@ -182,12 +191,14 @@ export default function AdminMarketingPage() {
     if (!token) return;
     setSocialLoading(true);
     try {
-      const [pagesRes, insightsRes] = await Promise.all([
+      const [pagesRes, insightsRes, postsRes] = await Promise.all([
         fetch(`${API_BASE_URL}/meta-social/pages`, { headers }),
         fetch(`${API_BASE_URL}/meta-social/insights`, { headers }),
+        fetch(`${API_BASE_URL}/meta-social/posts?limit=12`, { headers }),
       ]);
       const pagesJson = await pagesRes.json();
       const insightsJson = await insightsRes.json();
+      const postsJson = await postsRes.json();
       if (pagesJson.success && Array.isArray(pagesJson.data)) {
         setSocialPages(pagesJson.data);
         if (pagesJson.data.length > 0 && !selectedPageId) {
@@ -196,6 +207,14 @@ export default function AdminMarketingPage() {
       }
       if (insightsJson.success && insightsJson.data) {
         setSocialInsights(insightsJson.data);
+      }
+      if (postsJson.success && postsJson.data) {
+        setSocialPosts(Array.isArray(postsJson.data.posts) ? postsJson.data.posts : []);
+        setSocialFeedMeta({
+          facebookCount: postsJson.data.facebookCount || 0,
+          instagramCount: postsJson.data.instagramCount || 0,
+          errors: postsJson.data.errors || {},
+        });
       }
     } catch (err: any) {
       console.error("Error loading social media data:", err);
@@ -749,25 +768,34 @@ export default function AdminMarketingPage() {
                     <span>Audience & Engagement Insights</span>
                   </h3>
 
-                  {socialInsights?.data ? (
+                  {socialInsights?.page || socialInsights?.instagram ? (
                     <div className="space-y-4">
-                      {socialInsights.data.page && (
+                      {socialInsights.page && (
                         <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
                           <div className="text-xs text-stone-500">Facebook Page Audience</div>
                           <div className="text-lg font-bold text-stone-900 mt-1">
-                            {socialInsights.data.page.followers || socialInsights.data.page.fans || "Active"}
+                            {(
+                              socialInsights.page.followers ??
+                              socialInsights.page.followers_count ??
+                              socialInsights.page.fans ??
+                              socialInsights.page.fan_count
+                            )?.toLocaleString?.() || "Active"}
                           </div>
                           <div className="text-xs text-stone-400">Total Followers</div>
                         </div>
                       )}
-                      {socialInsights.data.instagram && (
+                      {socialInsights.instagram && (
                         <div className="p-3 bg-pink-50 rounded-xl border border-pink-200">
                           <div className="text-xs text-pink-700 font-semibold">Instagram Followers</div>
                           <div className="text-lg font-bold text-pink-900 mt-1">
-                            {socialInsights.data.instagram.followers || 0}
+                            {(
+                              socialInsights.instagram.followers ??
+                              socialInsights.instagram.followers_count ??
+                              0
+                            ).toLocaleString()}
                           </div>
                           <div className="text-xs text-pink-600 mt-0.5">
-                            {socialInsights.data.instagram.mediaCount || 0} media posts published
+                            {socialInsights.instagram.mediaCount ?? socialInsights.instagram.media_count ?? 0} media posts published
                           </div>
                         </div>
                       )}
@@ -831,6 +859,170 @@ export default function AdminMarketingPage() {
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* Live Social Media Feed (Facebook & Instagram Posts) */}
+            <div className="bg-white rounded-3xl border border-[#ecdccb] p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-stone-200/80">
+                <div>
+                  <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
+                    <Globe size={18} className="text-[#c4431d]" />
+                    <span>Live Published Posts &amp; Engagement</span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-1">
+                    Live posts fetched directly from your Facebook Page ({socialFeedMeta.facebookCount}) and Instagram Business account ({socialFeedMeta.instagramCount}).
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: "all", label: `All (${socialPosts.length})` },
+                      { id: "facebook", label: `Facebook (${socialFeedMeta.facebookCount})` },
+                      { id: "instagram", label: `Instagram (${socialFeedMeta.instagramCount})` },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setSocialFeedFilter(pill.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        socialFeedFilter === pill.id
+                          ? "bg-[#c4431d] text-white border-[#c4431d]"
+                          : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={fetchSocialData}
+                    disabled={socialLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer"
+                  >
+                    <RefreshCw size={13} className={socialLoading ? "animate-spin" : ""} />
+                    <span>Refresh Feed</span>
+                  </button>
+                </div>
+              </div>
+
+              {(socialFeedMeta.errors?.facebook || socialFeedMeta.errors?.instagram) && (
+                <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-1">
+                  {socialFeedMeta.errors?.facebook && (
+                    <div><strong>Facebook Feed Notice:</strong> {socialFeedMeta.errors.facebook}</div>
+                  )}
+                  {socialFeedMeta.errors?.instagram && (
+                    <div><strong>Instagram Feed Notice:</strong> {socialFeedMeta.errors.instagram}</div>
+                  )}
+                </div>
+              )}
+
+              {socialLoading && socialPosts.length === 0 ? (
+                <div className="py-12 text-center text-sm text-stone-500 flex items-center justify-center gap-2">
+                  <Loader2 size={18} className="animate-spin text-[#c4431d]" />
+                  <span>Loading live posts from Meta...</span>
+                </div>
+              ) : (() => {
+                const filteredPosts =
+                  socialFeedFilter === "all"
+                    ? socialPosts
+                    : socialPosts.filter((p) => p.platform === socialFeedFilter);
+
+                if (filteredPosts.length === 0) {
+                  return (
+                    <div className="py-10 text-center text-sm text-stone-500">
+                      No posts found yet for this filter. Publish a post above or click <strong>Refresh Feed</strong>.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {filteredPosts.map((post) => (
+                      <div
+                        key={`${post.platform}-${post.id}`}
+                        className="rounded-2xl border border-stone-200 bg-stone-50/60 overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
+                      >
+                        <div>
+                          {post.imageUrl ? (
+                            <div className="h-44 w-full bg-stone-200 overflow-hidden relative">
+                              <img
+                                src={post.imageUrl}
+                                alt={post.platform}
+                                className="w-full h-full object-cover"
+                              />
+                              <span
+                                className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm ${
+                                  post.platform === "facebook"
+                                    ? "bg-blue-600 text-white"
+                                    : "bg-gradient-to-r from-pink-600 to-purple-600 text-white"
+                                }`}
+                              >
+                                {post.platform === "facebook" ? "Facebook" : "Instagram"}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="px-4 pt-4 flex items-center justify-between">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                  post.platform === "facebook"
+                                    ? "bg-blue-100 text-blue-700"
+                                    : "bg-pink-100 text-pink-700"
+                                }`}
+                              >
+                                {post.platform === "facebook" ? "Facebook" : "Instagram"}
+                              </span>
+                              <span className="text-[11px] font-mono text-stone-400">{post.mediaType}</span>
+                            </div>
+                          )}
+
+                          <div className="p-4">
+                            <p className="text-sm text-stone-800 line-clamp-3 whitespace-pre-line">
+                              {post.message}
+                            </p>
+                            <div className="text-[11px] text-stone-400 mt-2">
+                              {post.createdAt ? new Date(post.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="px-4 py-3 border-t border-stone-200/80 bg-white flex items-center justify-between text-xs text-stone-600">
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex items-center gap-1" title="Likes / Reactions">
+                              <Heart size={13} className="text-rose-500" />
+                              {post.likesCount ?? 0}
+                            </span>
+                            <span className="inline-flex items-center gap-1" title="Comments">
+                              <MessageCircle size={13} className="text-blue-500" />
+                              {post.commentsCount ?? 0}
+                            </span>
+                            {post.platform === "facebook" && (
+                              <span className="inline-flex items-center gap-1" title="Shares">
+                                <Share2 size={13} className="text-emerald-600" />
+                                {post.sharesCount ?? 0}
+                              </span>
+                            )}
+                          </div>
+
+                          {post.permalink && (
+                            <a
+                              href={post.permalink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-bold text-[#c4431d] hover:underline"
+                            >
+                              <span>View</span>
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         ) : activeTab !== "meta" ? (
