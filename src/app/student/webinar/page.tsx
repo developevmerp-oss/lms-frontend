@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -20,12 +20,17 @@ import {
   Search,
   Check,
   X,
-  Lock,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as Yup from "yup";
 import Link from "next/link";
 import { CardGridSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
 import { TierPurchaseModal } from "@/components/membership/TierPurchaseModal";
+import { IndiaFlag } from "@/components/ui/IndiaFlag";
 
 interface WebinarEvent {
   id: string;
@@ -40,7 +45,45 @@ interface WebinarEvent {
   status: "upcoming" | "live" | "completed" | "cancelled";
   isActive: boolean;
   attendeesCount?: number;
+  isRegistered?: boolean;
 }
+
+type StudentWebinarFormData = {
+  name: string;
+  email: string;
+  phone: string;
+  city?: string;
+  challenge?: string;
+};
+
+const studentWebinarSchema: Yup.ObjectSchema<StudentWebinarFormData> = Yup.object().shape({
+  name: Yup.string()
+    .trim()
+    .required("Full name is required")
+    .matches(/^[a-zA-Z\s]+$/, "Only alphabets are allowed in name")
+    .min(2, "Name must be at least 2 characters"),
+  email: Yup.string()
+    .trim()
+    .required("Email address is required")
+    .matches(
+      /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
+      "Please enter a valid email address (e.g. name@example.com)"
+    ),
+  phone: Yup.string()
+    .required("WhatsApp number is required")
+    .test(
+      "digits-only",
+      "Phone number must contain only numbers",
+      (val) => !val || /^\d+$/.test(val.replace(/\s+/g, ""))
+    )
+    .test(
+      "ten-digits",
+      "Phone number must be exactly 10 digits",
+      (val) => !val || val.replace(/\s+/g, "").length === 10
+    ),
+  city: Yup.string().trim().optional(),
+  challenge: Yup.string().optional(),
+});
 
 export default function StudentWebinarPage() {
   const { user, token, logout } = useAuth();
@@ -50,11 +93,86 @@ export default function StudentWebinarPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [purchaseModal, setPurchaseModal] = useState(false);
+  const [registeringId, setRegisteringId] = useState<string | null>(null);
+  const [registerModal, setRegisterModal] = useState<{ isOpen: boolean; webinar: WebinarEvent | null }>({
+    isOpen: false,
+    webinar: null,
+  });
+  const [regError, setRegError] = useState("");
   const [activePrepVideo, setActivePrepVideo] = useState<{ isOpen: boolean; title: string; url: string }>({
     isOpen: false,
     title: "",
     url: "",
   });
+
+  const {
+    register: registerField,
+    handleSubmit: handleFormSubmit,
+    reset: resetRegForm,
+    setValue: setRegValue,
+    watch: watchRegField,
+    formState: { errors: regErrors },
+  } = useForm<StudentWebinarFormData>({
+    resolver: yupResolver(studentWebinarSchema),
+    mode: "onTouched",
+    defaultValues: {
+      name: "",
+      email: "",
+      phone: "",
+      city: "",
+      challenge: "",
+    },
+  });
+
+  const watchName = watchRegField("name");
+  const watchPhone = watchRegField("phone");
+
+  const sanitizeInitialPhone = (ph?: string) => {
+    if (!ph) return "";
+    return ph.replace(/\D/g, "").slice(-10);
+  };
+
+  const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ["Backspace", "Tab", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Home", "End"].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    if (!/^[a-zA-Z\s]$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cleaned = e.target.value.replace(/[^a-zA-Z\s]/g, "");
+    setRegValue("name", cleaned, { shouldValidate: true, shouldTouch: true });
+  };
+
+  const handlePhoneKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ["Backspace", "Tab", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Home", "End"].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    if (!/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      return;
+    }
+    const target = e.target as HTMLInputElement;
+    const selectedLength = (target.selectionEnd ?? 0) - (target.selectionStart ?? 0);
+    if (target.value.length >= 10 && selectedLength === 0) {
+      e.preventDefault();
+    }
+  };
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setRegValue("phone", digitsOnly, { shouldValidate: true, shouldTouch: true });
+  };
 
   const fetchData = async () => {
     if (!token) return;
@@ -88,6 +206,56 @@ export default function StudentWebinarPage() {
     fetchData();
   }, [token]);
 
+  const openRegisterModal = (webinar: WebinarEvent) => {
+    setRegError("");
+    resetRegForm({
+      name: user?.name || stats?.name || "",
+      email: user?.email || stats?.email || "",
+      phone: sanitizeInitialPhone(user?.phone || stats?.phone || ""),
+      city: user?.city || stats?.city || "",
+      challenge: "",
+    });
+    setRegisterModal({ isOpen: true, webinar });
+  };
+
+  const onSubmitWebinarForm = async (formValues: StudentWebinarFormData) => {
+    const webinarId = registerModal.webinar?.id;
+    if (!token || !webinarId || registeringId) return;
+
+    setRegisteringId(webinarId);
+    setRegError("");
+    try {
+      const res = await fetch(`${API_BASE_URL}/webinar/events/${webinarId}/register`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: formValues.name.trim(),
+          email: formValues.email.trim(),
+          phone: formValues.phone.trim(),
+          city: (formValues.city || "").trim(),
+          challenge: (formValues.challenge || "").trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setWebinars((prev) =>
+          prev.map((w) => (w.id === webinarId ? { ...w, isRegistered: true } : w))
+        );
+        setRegisterModal({ isOpen: false, webinar: null });
+      } else {
+        setRegError(data?.message || "Failed to register. Please try again.");
+      }
+    } catch (err) {
+      console.error("Failed to register for webinar:", err);
+      setRegError("Network error while registering. Please try again.");
+    } finally {
+      setRegisteringId(null);
+    }
+  };
+
   function toYouTubeEmbed(url: string) {
     if (!url) return "";
     try {
@@ -111,12 +279,12 @@ export default function StudentWebinarPage() {
       (w.description || "").toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const upcomingWebinars = filteredWebinars.filter(
-    (w) => new Date(w.scheduledAt).getTime() >= nowTime || w.status === "live"
-  );
-  const pastWebinars = filteredWebinars.filter(
-    (w) => new Date(w.scheduledAt).getTime() < nowTime && w.status !== "live"
-  );
+  const upcomingWebinars = filteredWebinars
+    .filter((w) => new Date(w.scheduledAt).getTime() >= nowTime || w.status === "live")
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  const pastWebinars = filteredWebinars
+    .filter((w) => new Date(w.scheduledAt).getTime() < nowTime && w.status !== "live")
+    .sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime());
 
   const effectiveLevel = user?.membershipLevel || stats?.membershipLevel || "GENERAL";
   const studentLevelCode = getLevelCode(effectiveLevel);
@@ -141,34 +309,7 @@ export default function StudentWebinarPage() {
       />
 
       <main className="w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-8">
-        {isGeneral ? (
-          <div className="py-16 px-4 max-w-2xl mx-auto text-center space-y-6">
-            <div className="w-16 h-16 rounded-3xl bg-[#fde5d6] border-2 border-[#f5ded0] flex items-center justify-center text-[#942008] mx-auto shadow-2xl">
-              <Lock size={32} />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center justify-center gap-1.5 text-xs text-stone-500 mb-1 font-medium">
-                <span>Live Events</span>
-                <span className="text-stone-300">/</span>
-                <span className="text-stone-700 font-medium">Live Webinar Hub</span>
-              </div>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-stone-900 tracking-tight">
-                Live Webinar Hub is Locked
-              </h1>
-              <p className="text-stone-500 text-xs sm:text-sm mt-0.5 leading-relaxed">
-                Live masterclass schedules, Zoom calls, VIP WhatsApp groups, and workshop preparation videos are exclusively available for enrolled Fast Track (Level 0) and higher members. Upgrade to Fast Track now to unlock live masterclasses and community perks.
-              </p>
-            </div>
-            <button
-              onClick={() => setPurchaseModal(true)}
-              className="px-8 py-3.5 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-black rounded-xl text-sm shadow-xl flex items-center gap-2 mx-auto hover:scale-105 transition-all cursor-pointer"
-            >
-              <Zap size={16} />
-              Unlock Fast Track (₹499)
-            </button>
-          </div>
-        ) : (
-          <>
+        <>
         {/* Header: Webinar Schedule Hub + Tabs */}
         <div className="flex flex-col md:flex-row md:items-end justify-end gap-4 pt-1 mb-6">
           {/*
@@ -328,16 +469,30 @@ export default function StudentWebinarPage() {
 
                       {/* Right: Action Buttons Stack (Exact Image 2 Style) */}
                       <div className="flex flex-col gap-2.5 shrink-0 w-full sm:w-[285px] lg:w-[295px]">
-                        <a
-                          href={zoomUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="w-full inline-flex items-center justify-between bg-[#c4431d] hover:bg-[#a83210] text-white font-bold text-xs sm:text-sm py-3 px-4 sm:px-5 rounded-2xl shadow-sm transition-all cursor-pointer hover:scale-[1.01]"
-                        >
-                          <Video size={18} className="stroke-[2.2] shrink-0" />
-                          <span className="whitespace-nowrap px-2 text-center flex-1">Join Live Zoom Webinar</span>
-                          <ExternalLink size={16} className="stroke-[2.2] shrink-0 opacity-90" />
-                        </a>
+                        {isGeneral && !webinar.isRegistered ? (
+                          <button
+                            type="button"
+                            onClick={() => openRegisterModal(webinar)}
+                            className="w-full inline-flex items-center justify-between bg-[#c4431d] hover:bg-[#a83210] text-white font-bold text-xs sm:text-sm py-3 px-4 sm:px-5 rounded-2xl shadow-sm transition-all cursor-pointer hover:scale-[1.01]"
+                          >
+                            <Calendar size={18} className="stroke-[2.2] shrink-0" />
+                            <span className="whitespace-nowrap px-2 text-center flex-1">
+                              Register Webinar
+                            </span>
+                            <ArrowRight size={16} className="stroke-[2.2] shrink-0 opacity-90" />
+                          </button>
+                        ) : (
+                          <a
+                            href={zoomUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full inline-flex items-center justify-between bg-[#c4431d] hover:bg-[#a83210] text-white font-bold text-xs sm:text-sm py-3 px-4 sm:px-5 rounded-2xl shadow-sm transition-all cursor-pointer hover:scale-[1.01]"
+                          >
+                            <Video size={18} className="stroke-[2.2] shrink-0" />
+                            <span className="whitespace-nowrap px-2 text-center flex-1">Join Live Zoom Webinar</span>
+                            <ExternalLink size={16} className="stroke-[2.2] shrink-0 opacity-90" />
+                          </a>
+                        )}
 
                         {webinar.whatsappGroupUrl && (
                           <a
@@ -509,8 +664,159 @@ export default function StudentWebinarPage() {
           </div>
         )}
         </>
-        )}
       </main>
+
+      {/* Webinar Registration Form Modal */}
+      {registerModal.isOpen && registerModal.webinar && (
+        <div className="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-[#ecdccb] rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl text-stone-900">
+            <div className="flex justify-between items-start gap-3 mb-4 pb-3 border-b border-stone-100">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#c4431d]">
+                  Reserve Your Free Seat
+                </span>
+                <h3 className="text-lg font-black text-stone-900 leading-snug mt-0.5">
+                  {registerModal.webinar.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRegisterModal({ isOpen: false, webinar: null })}
+                className="p-1.5 rounded-full bg-stone-100 text-stone-500 hover:text-stone-900 cursor-pointer shrink-0"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleFormSubmit(onSubmitWebinarForm)} noValidate className="space-y-3.5">
+              {regError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold">
+                  {regError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Full Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Enter your full name"
+                  value={watchName || ""}
+                  onKeyDown={handleNameKeyDown}
+                  onChange={handleNameChange}
+                  className={`w-full bg-[#fcfaf7] border rounded-xl px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#c4431d] ${
+                    regErrors.name ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                  }`}
+                />
+                {regErrors.name && (
+                  <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                    <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                    <span>{regErrors.name.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Email Address <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  placeholder="name@example.com"
+                  {...registerField("email")}
+                  className={`w-full bg-[#fcfaf7] border rounded-xl px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#c4431d] ${
+                    regErrors.email ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                  }`}
+                />
+                {regErrors.email && (
+                  <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                    <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                    <span>{regErrors.email.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  WhatsApp Phone Number <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 z-10 select-none">
+                    <IndiaFlag className="w-5 h-3.5" />
+                    <span className="text-xs font-bold text-stone-700 tracking-tight">+91</span>
+                    <span className="h-4 w-px bg-stone-300 ml-0.5" />
+                  </div>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={watchPhone || ""}
+                    onKeyDown={handlePhoneKeyDown}
+                    onChange={handlePhoneChange}
+                    placeholder="9876543210"
+                    className={`w-full bg-[#fcfaf7] border rounded-xl pl-[76px] pr-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#c4431d] ${
+                      regErrors.phone ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                    }`}
+                  />
+                </div>
+                {regErrors.phone && (
+                  <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                    <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                    <span>{regErrors.phone.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  City
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Mumbai"
+                  {...registerField("city")}
+                  className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#c4431d]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  What would you like to learn? (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Share your resin art goal or question..."
+                  {...registerField("challenge")}
+                  className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-3.5 py-2 text-sm text-stone-900 outline-none focus:border-[#c4431d] resize-none"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRegisterModal({ isOpen: false, webinar: null })}
+                  className="flex-1 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold rounded-xl text-xs sm:text-sm cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={registeringId === registerModal.webinar.id}
+                  className="flex-1 py-2.5 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 disabled:opacity-60 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {registeringId === registerModal.webinar.id && (
+                    <Loader2 size={15} className="animate-spin" />
+                  )}
+                  <span>
+                    {registeringId === registerModal.webinar.id ? "Registering..." : "Confirm Registration"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Upgrade Modal */}
       <TierPurchaseModal

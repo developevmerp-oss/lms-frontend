@@ -67,7 +67,7 @@ function LoginContent() {
       } else if (user.role === "admin") {
         router.replace("/admin/dashboard");
       } else {
-        router.replace("/student/feed");
+        router.replace("/student/dashboard");
       }
     }
   }, [token, user, redirectUrl, router]);

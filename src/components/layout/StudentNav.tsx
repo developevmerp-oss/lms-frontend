@@ -22,10 +22,18 @@ import {
   LogOut,
   User,
   Bot,
+  GraduationCap,
+  ChevronDown,
+  ChevronUp,
+  Users,
+  TrendingUp,
 } from 'lucide-react';
 import { ProfileUpdateModal } from '@/components/profile/ProfileUpdateModal';
 import { AccessLockModal } from '@/components/layout/AccessLockModal';
+import { StudentWelcomeModal } from '@/components/layout/StudentWelcomeModal';
+import { StudentGlobalSearch } from '@/components/layout/StudentGlobalSearch';
 import { useAuth } from '@/context/AuthContext';
+import { API_BASE_URL } from '@/config/api';
 
 interface StudentNavProps {
   user: any;
@@ -56,7 +64,7 @@ const getStudentPageTitle = (path: string, customTitle?: string): string => {
   return 'Student Hub';
 };
 
-export function getLevelCode(levelName?: string, _points: number = 0): 'GENERAL' | 'L0' | 'L1' | 'L2' | 'L3' | 'L3+' {
+export function getLevelCode(levelName?: string, _points: number = 0): string {
   const raw = (levelName || '').toUpperCase().trim();
   if (!raw || raw.includes('GENERAL')) return 'GENERAL';
 
@@ -64,6 +72,17 @@ export function getLevelCode(levelName?: string, _points: number = 0): 'GENERAL'
   const normalized = raw.replace(/LEVEL[\s\-_]*/g, 'L');
 
   if (normalized === 'L3+' || normalized.includes('L3+') || normalized.includes('MASTERS') || normalized.includes('PILES')) return 'L3+';
+
+  // Match explicit higher/dynamic codes like L4, L5, L6, L7, etc. before L0-L3 substring checks
+  const codeMatch = normalized.match(/\bL(\d+\+?)\b/);
+  if (codeMatch) {
+    const matchedCode = `L${codeMatch[1]}`;
+    if (matchedCode === 'L3+' || matchedCode === 'L3' || matchedCode === 'L2' || matchedCode === 'L1' || matchedCode === 'L0' || /^L\d+\+?$/.test(matchedCode)) {
+      return matchedCode;
+    }
+  }
+
+  if (normalized.includes('PLATINUM')) return 'L4';
   if (normalized === 'L3' || normalized.includes('L3') || normalized.includes('DIAMOND') || normalized.includes('RENAISSANCE')) return 'L3';
   if (normalized === 'L2' || normalized.includes('L2') || normalized.includes('GOLD') || normalized.includes('MASTER MEMBERSHIP')) return 'L2';
   if (normalized === 'L1' || normalized.includes('L1') || normalized.includes('SILVER') || normalized.includes('EXPLORE')) return 'L1';
@@ -75,6 +94,45 @@ export function getLevelCode(levelName?: string, _points: number = 0): 'GENERAL'
   if (raw === '0' || raw.includes('0')) return 'L0';
 
   return 'GENERAL';
+}
+
+export function getLevelTitle(levelCode?: string, customTitle?: string): string {
+  if (customTitle && customTitle.trim()) return customTitle.trim();
+  const code = getLevelCode(levelCode);
+  switch (code) {
+    case 'L0':
+      return 'Fast Track';
+    case 'L1':
+      return 'Explore Membership';
+    case 'L2':
+      return 'Master Membership';
+    case 'L3':
+      return 'Renaissance Certification';
+    case 'L3+':
+      return 'Masters Club';
+    case 'L4':
+      return 'Platinum Membership';
+    case 'GENERAL':
+      return 'General Member';
+    default:
+      return code;
+  }
+}
+
+export function getLevelRank(levelCode?: string): number {
+  const code = getLevelCode(levelCode);
+  if (code === 'GENERAL') return -1;
+  if (code === 'L0') return 0;
+  if (code === 'L1') return 1;
+  if (code === 'L2') return 2;
+  if (code === 'L3') return 3;
+  if (code === 'L3+') return 4;
+  const match = code.match(/^L(\d+)(\+?)$/);
+  if (match) {
+    const num = parseInt(match[1], 10);
+    return num >= 4 ? num + 1 : num;
+  }
+  return -1;
 }
 
 export const StudentNav = ({ user, level, points, logout, notifications = [], title }: StudentNavProps) => {
@@ -112,6 +170,30 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
     description: '',
   });
 
+  const [liveTiers, setLiveTiers] = useState<any[]>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const cached = sessionStorage.getItem('cached_level_tiers');
+        if (cached) return JSON.parse(cached);
+      }
+    } catch (_) {}
+    return [];
+  });
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/dashboard/levels`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setLiveTiers(data);
+          try {
+            sessionStorage.setItem('cached_level_tiers', JSON.stringify(data));
+          } catch (_) {}
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const notifRef = useRef<HTMLDivElement>(null);
   const mobileNotifRef = useRef<HTMLDivElement>(null);
 
@@ -124,30 +206,26 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
     }
   }
   const studentLevelCode = getLevelCode(effectiveLevel, points);
+  const studentLevelRank = getLevelRank(studentLevelCode);
+  const matchedLiveTier = liveTiers.find(
+    (t: any) => String(t.code || t.levelCode || '').toUpperCase().trim() === studentLevelCode
+  );
+  const studentLevelTitle = getLevelTitle(studentLevelCode, matchedLiveTier?.name);
 
   const isGeneral = studentLevelCode === 'GENERAL';
   const isL0Accessible = !isGeneral;
-  const isEventsAccessible = ['L1', 'L2', 'L3', 'L3+'].includes(studentLevelCode);
-  const isNorthstarAccessible = ['L3', 'L3+'].includes(studentLevelCode);
+  const isEventsAccessible = studentLevelRank >= 1;
+  const isNorthstarAccessible = studentLevelRank >= 3;
 
-  const navLinks = [
+  const topLinks = [
     {
       name: 'Dashboard',
       path: '/student/dashboard',
       icon: LayoutDashboard,
-      isAccessible: isL0Accessible,
-      requiredLevel: 'Level 0 (Fast Track)',
-      requiredPoints: 0,
-      description: 'Student dashboard, stats, daily routine checklist, sales chart, and rewards unlock with Level 0 (Fast Track).',
-    },
-    {
-      name: 'Profile & Milestones',
-      path: '/student/profile',
-      icon: Award,
       isAccessible: true,
       requiredLevel: 'General',
       requiredPoints: 0,
-      description: 'Artpreneur career levels, badges collection, milestone checklist, and technical skill mastery scores.',
+      description: 'Student dashboard, stats, daily routine checklist, sales chart, and rewards.',
     },
     {
       name: 'Feed',
@@ -158,15 +236,23 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
       requiredPoints: 0,
       description: 'Dedicated sisterhood community feed with live posts, photos, videos, and comments.',
     },
+  ];
+
+  const navGroups = [
     {
-      name: 'Courses',
-      path: '/student/courses',
+      key: 'learning',
+      name: 'Learning',
       icon: BookOpen,
-      isAccessible: true,
-      requiredLevel: 'General',
-      requiredPoints: 0,
-      description: 'Structured video masterclasses, assignments, and practical resin modules.',
-    },
+      items: [
+        {
+          name: 'Courses',
+          path: '/student/courses',
+          icon: BookOpen,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'Structured video masterclasses, assignments, and practical resin modules.',
+        },
     {
       name: 'AI Art Tutor',
       path: '/student/assistant',
@@ -176,70 +262,130 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
       requiredPoints: 0,
       description: 'Ask Vraj — your 24/7 personal resin art mentor for step-by-step guidance, troubleshooting, and coursework help.',
     },
-    {
-      name: 'My Portfolio',
-      path: '/student/portfolio',
-      icon: Palette,
-      isAccessible: true,
-      requiredLevel: 'General',
-      requiredPoints: 0,
-      description: 'Upload and showcase your finished resin artwork for mentor review and feedback.',
+        {
+          name: 'Live Classes',
+          path: '/student/classes',
+          icon: Video,
+          isAccessible: isEventsAccessible,
+          requiredLevel: 'L1 (Silver)',
+          requiredPoints: 500,
+          description: 'Live interactive coaching calls, weekly mentor Q&A, and attendance XP unlock at Level 1 (Silver Membership).',
+        },
+        {
+          name: 'Webinar',
+          path: '/student/webinar',
+          icon: Sparkles,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'Live Webinar registration details, Zoom link, VIP WhatsApp group, and preparation workshop video.',
+        },
+      ],
     },
     {
-      name: 'Live Classes',
-      path: '/student/classes',
-      icon: Video,
-      isAccessible: isEventsAccessible,
-      requiredLevel: 'L1 (Silver)',
-      requiredPoints: 500,
-      description: 'Live interactive coaching calls, weekly mentor Q&A, and attendance XP unlock at Level 1 (Silver Membership).',
+      key: 'community',
+      name: 'Community',
+      icon: Users,
+      items: [
+        {
+          name: 'Leaderboard',
+          path: '/student/leaderboard',
+          icon: Trophy,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'Global student leaderboard, top artist podiums, and ranking streaks.',
+        },
+      ],
     },
     {
-      name: 'Webinar',
-      path: '/student/webinar',
-      icon: Sparkles,
-      isAccessible: isL0Accessible,
-      requiredLevel: 'Level 0 (Fast Track)',
-      requiredPoints: 0,
-      description: 'Live Webinar registration details, Zoom link, VIP WhatsApp group, and preparation workshop video unlock with Level 0 (Fast Track).',
+      key: 'growth',
+      name: 'My Growth',
+      icon: TrendingUp,
+      items: [
+        {
+          name: 'Northstar',
+          path: '/student/northstar',
+          icon: Target,
+          isAccessible: isNorthstarAccessible,
+          requiredLevel: 'L3 (Diamond)',
+          requiredPoints: 10000,
+          description: 'Northstar revenue tracking, sales goal projections, and 90-day business KPI scorecards unlock at Level 3 (Diamond Membership).',
+        },
+        {
+          name: 'Daily Tasks',
+          path: '/student/tasks',
+          icon: ClipboardList,
+          isAccessible: isL0Accessible,
+          requiredLevel: 'Level 0 (Fast Track)',
+          requiredPoints: 0,
+          description: 'Daily resin habits, practice checklists, and assignments to earn bonus XP.',
+        },
+        {
+          name: 'My Portfolio',
+          path: '/student/portfolio',
+          icon: Palette,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'Upload and showcase your finished resin artwork for mentor review and feedback.',
+        },
+        {
+          name: 'Profile & Milestones',
+          path: '/student/profile',
+          icon: Award,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'Artpreneur career levels, badges collection, milestone checklist, and technical skill mastery scores.',
+        },
+      ],
     },
     {
-      name: 'Northstar',
-      path: '/student/northstar',
-      icon: Target,
-      isAccessible: isNorthstarAccessible,
-      requiredLevel: 'L3 (Diamond)',
-      requiredPoints: 10000,
-      description: 'Northstar revenue tracking, sales goal projections, and 90-day business KPI scorecards unlock at Level 3 (Diamond Membership).',
-    },
-    {
-      name: 'Merch Store',
-      path: '/student/rewards',
-      icon: ShoppingBag,
-      isAccessible: isL0Accessible,
-      requiredLevel: 'Level 0 (Fast Track)',
-      requiredPoints: 0,
-      description: 'Exclusive resin art kits, pigments, molds, silicone tools, and official merchandise unlock with Level 0 (Fast Track).',
-    },
-    {
-      name: 'Leaderboard',
-      path: '/student/leaderboard',
-      icon: Trophy,
-      isAccessible: true,
-      requiredLevel: 'General',
-      requiredPoints: 0,
-      description: 'Global student leaderboard, top artist podiums, and ranking streaks.',
-    },
-    {
-      name: 'Daily Tasks',
-      path: '/student/tasks',
-      icon: ClipboardList,
-      isAccessible: isL0Accessible,
-      requiredLevel: 'Level 0 (Fast Track)',
-      requiredPoints: 0,
-      description: 'Daily resin habits, practice checklists, and assignments to earn bonus XP.',
+      key: 'achievements',
+      name: 'Achievements & Benefits',
+      icon: Award,
+      items: [
+        {
+          name: 'My Certificates',
+          path: '/student/certificates',
+          icon: GraduationCap,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'View and download your earned course and membership completion certificates.',
+        },
+        {
+          name: 'Merch Store',
+          path: '/student/rewards',
+          icon: ShoppingBag,
+          isAccessible: isL0Accessible,
+          requiredLevel: 'Level 0 (Fast Track)',
+          requiredPoints: 0,
+          description: 'Exclusive resin art kits, pigments, molds, silicone tools, and official merchandise unlock with Level 0 (Fast Track).',
+        },
+      ],
     },
   ];
+
+  const isPathMatch = (itemPath: string) =>
+    pathname === itemPath || pathname?.startsWith(itemPath + '/');
+
+  const [openDropdown, setOpenDropdown] = useState<string | null>(() => {
+    const activeGroup = navGroups.find((g) => g.items.some((i) => isPathMatch(i.path)));
+    return activeGroup ? activeGroup.key : null;
+  });
+
+  useEffect(() => {
+    const activeGroup = navGroups.find((g) => g.items.some((i) => isPathMatch(i.path)));
+    if (activeGroup) {
+      setOpenDropdown(activeGroup.key);
+    }
+  }, [pathname]);
+
+  const toggleDropdown = (key: string) => {
+    setOpenDropdown((prev) => (prev === key ? null : key));
+  };
 
   const handleNavClick = (link: any, e: React.MouseEvent) => {
     if (!link.isAccessible) {
@@ -378,6 +524,11 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
         description={lockModal.description}
       />
 
+      <StudentWelcomeModal
+        studentName={studentName}
+        studentLevelCode={studentLevelCode}
+      />
+
       {/* Top Bar matching Reference Image 4 (Left: Page Title, Right: Profile Pill) */}
       <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-stone-200/80 px-4 sm:px-6 lg:px-8 h-16 sm:h-[68px] flex items-center justify-between shadow-[0_1px_3px_0_rgba(0,0,0,0.02)]">
         {/* Left: Mobile Menu Toggle (< 1024px) + Page Title */}
@@ -395,9 +546,24 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
             {pageTitle}
           </h1>
         </div>
-
-        {/* Right: Notifications & User Profile Pill matching Reference Image 4 */}
+ 
+        {/* Right: Global Search + Notifications & User Profile Pill */}
         <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          {/* Global Search Bar on Left of Notification Icon */}
+          <StudentGlobalSearch
+            navItems={[...topLinks, ...navGroups.flatMap((g) => g.items)]}
+            isLiveClassAccessible={isEventsAccessible}
+            onLockedClick={(item) =>
+              setLockModal({
+                isOpen: true,
+                featureName: item.name,
+                requiredLevel: item.requiredLevel || 'Level 0 (Fast Track)',
+                requiredPoints: item.requiredPoints || 0,
+                description: item.description/*  */ || '',
+              })
+            }
+          />
+
           {/* Notifications Bell */}
           <div className="relative" ref={mobileNotifRef}>
             <button
@@ -465,7 +631,7 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
                   {studentName}
                 </span>
                 <span className="text-[0.6875rem] sm:text-xs text-stone-500 font-medium truncate leading-tight mt-0.5">
-                  {studentLevelCode !== 'GENERAL' ? `${studentLevelCode} Student` : 'Student'}
+                  {studentLevelCode !== 'GENERAL' ? studentLevelTitle : 'Student'}
                 </span>
               </div>
             </button>
@@ -584,46 +750,112 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
 
         {/* Scrollable Navigation Items */}
         <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1 custom-scrollbar">
-          {navLinks.map((link) => {
-            const isActive = pathname === link.path;
-            const IconComponent = link.icon;
+          {/* Top Standalone Items: Dashboard & Feed */}
+          {topLinks.map((item) => {
+            const isActive = isPathMatch(item.path);
+            const ItemIcon = item.icon;
             return (
               <Link
-                key={link.name}
-                href={link.isAccessible ? link.path : '#'}
-                onClick={(e) => {
-                  handleNavClick(link, e);
-                  if (link.isAccessible) setMobileOpen(false);
-                }}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                key={item.name}
+                href={item.path}
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   isActive
                     ? 'bg-[#fff4ed] text-[#9b2c16] border border-[#f8dfd0]'
-                    : link.isAccessible
-                    ? 'text-stone-800 hover:text-stone-950 hover:bg-stone-50'
-                    : 'text-stone-400 hover:text-stone-600 hover:bg-stone-50/60 font-semibold opacity-75'
+                    : 'text-stone-800 hover:text-stone-950 hover:bg-stone-50'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={
-                      isActive
-                        ? 'text-[#9b2c16]'
-                        : link.isAccessible
-                        ? 'text-stone-600'
-                        : 'text-stone-300'
-                    }
-                  >
-                    <IconComponent size={18} />
-                  </span>
-                  <span className="truncate">{link.name}</span>
-                </div>
-
-                {!link.isAccessible && (
-                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-stone-100 border border-stone-200 text-[#c4431d] text-[0.625rem] shrink-0 ml-1.5">
-                    <Lock size={11} />
-                  </span>
-                )}
+                <ItemIcon
+                  size={18}
+                  className={`shrink-0 ${isActive ? 'text-[#9b2c16]' : 'text-stone-600'}`}
+                />
+                <span className="truncate">{item.name}</span>
               </Link>
+            );
+          })}
+
+          {/* Accordion Groups */}
+          {navGroups.map((group) => {
+            const GroupIcon = group.icon;
+            const isGroupActive = group.items.some((item) => isPathMatch(item.path));
+            const isOpen = openDropdown === group.key;
+
+            return (
+              <div key={group.key} className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleDropdown(group.key)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                    isGroupActive
+                      ? 'bg-[#fff4ed] text-[#9b2c16] border border-[#f8dfd0]'
+                      : 'text-stone-800 hover:text-stone-950 hover:bg-stone-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <GroupIcon
+                      size={18}
+                      className={`shrink-0 ${isGroupActive ? 'text-[#9b2c16]' : 'text-stone-600'}`}
+                    />
+                    <span className="truncate">{group.name}</span>
+                  </div>
+                  {isOpen ? (
+                    <ChevronUp
+                      size={16}
+                      className={`shrink-0 ${isGroupActive ? 'text-[#9b2c16]' : 'text-stone-500'}`}
+                    />
+                  ) : (
+                    <ChevronDown
+                      size={16}
+                      className={`shrink-0 ${isGroupActive ? 'text-[#9b2c16]' : 'text-stone-500'}`}
+                    />
+                  )}
+                </button>
+
+                {isOpen && (
+                  <div className="relative pl-3.5 ml-5 border-l border-stone-200/90 my-1 space-y-0.5">
+                    {group.items.map((link) => {
+                      const isActive = isPathMatch(link.path);
+                      const IconComponent = link.icon;
+                      return (
+                        <Link
+                          key={link.name}
+                          href={link.isAccessible ? link.path : '#'}
+                          onClick={(e) => {
+                            handleNavClick(link, e);
+                            if (link.isAccessible) setMobileOpen(false);
+                          }}
+                          className={`flex items-center justify-between px-3 py-1.5 rounded-xl text-xs sm:text-[0.8125rem] transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-[#fef3eb] text-[#9b2c16] font-bold border border-[#fcdcc5] shadow-2xs'
+                              : link.isAccessible
+                              ? 'text-stone-600 hover:text-stone-900 hover:bg-stone-50 font-medium'
+                              : 'text-stone-400 hover:text-stone-600 hover:bg-stone-50/60 font-medium opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <IconComponent
+                              size={15}
+                              className={`shrink-0 ${
+                                isActive
+                                  ? 'text-[#9b2c16]'
+                                  : link.isAccessible
+                                  ? 'text-stone-500'
+                                  : 'text-stone-300'
+                              }`}
+                            />
+                            <span className="truncate">{link.name}</span>
+                          </div>
+                          {!link.isAccessible && (
+                            <span className="flex items-center justify-center w-5 h-5 rounded-md bg-stone-100 border border-stone-200 text-[#c4431d] text-[0.625rem] shrink-0 ml-1.5">
+                              <Lock size={11} />
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>

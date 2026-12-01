@@ -27,6 +27,10 @@ import {
 import { StatCardSkeleton, AdminTableSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL, getImageUrl } from "@/config/api";
 
+type CertTarget =
+  | { type: "level"; code: string; name: string }
+  | { type: "course"; id: string; title: string };
+
 export default function AdminCertificates() {
   const { token, user, logout } = useAuth();
   const [certificates, setCertificates] = useState<any[]>([]);
@@ -36,7 +40,7 @@ export default function AdminCertificates() {
   const [showModal, setShowModal] = useState(false);
   const [previewCert, setPreviewCert] = useState<{ url: string; title: string; studentName: string } | null>(null);
   const [studentId, setStudentId] = useState("");
-  const [courseId, setCourseId] = useState("");
+  const [selectedTarget, setSelectedTarget] = useState<CertTarget | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,6 +66,9 @@ export default function AdminCertificates() {
     standalone: true,
   });
   const [courseSearch, setCourseSearch] = useState("");
+  const [isStudentDropdownOpen, setIsStudentDropdownOpen] = useState(false);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [certifyTab, setCertifyTab] = useState<"memberships" | "standalone">("memberships");
   const treeDropdownRef = useRef<HTMLDivElement>(null);
 
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -71,10 +78,10 @@ export default function AdminCertificates() {
     setIsLoading(true);
     try {
       const [certRes, studentsRes, coursesRes, levelsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/certificates`, { headers }),
-        fetch(`${API_BASE_URL}/admin/students/summary`, { headers }),
-        fetch(`${API_BASE_URL}/courses`, { headers }),
-        fetch(`${API_BASE_URL}/admin/levels`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/certificates`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/admin/students/summary`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/courses`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/admin/levels`, { headers, cache: "no-store" }).catch(() => null),
       ]);
       const certData = await certRes.json();
       const studentsData = await studentsRes.json();
@@ -87,7 +94,6 @@ export default function AdminCertificates() {
       }
       if (Array.isArray(coursesData)) {
         setCourses(coursesData);
-        if (coursesData.length > 0 && !courseId) setCourseId(coursesData[0].id);
       }
       if (levelsRes && levelsRes.ok) {
         const levelsData = await levelsRes.json();
@@ -125,16 +131,37 @@ export default function AdminCertificates() {
   const fetchStudentDetails = async (id: string, email?: string) => {
     if (!id || !token) return;
     setLoadingStudentDetails(true);
+    setStudentDetails(null);
     try {
-      const studentReq = fetch(`${API_BASE_URL}/admin/students/${id}`, { headers });
+      const studentReq = fetch(`${API_BASE_URL}/admin/students/${id}`, {
+        headers,
+        cache: "no-store",
+      });
       const paymentsReq = email
-        ? fetch(`${API_BASE_URL}/payments/history?search=${encodeURIComponent(email)}&status=completed`, { headers }).catch(() => null)
+        ? fetch(`${API_BASE_URL}/payments/history?search=${encodeURIComponent(email)}&status=completed`, {
+          headers,
+          cache: "no-store",
+        }).catch(() => null)
         : Promise.resolve(null);
 
       const [sRes, pRes] = await Promise.all([studentReq, paymentsReq]);
       if (sRes.ok) {
         const data = await sRes.json();
         setStudentDetails(data);
+        if (data?.id) {
+          setStudents((prev) =>
+            prev.map((s) =>
+              s.id === id
+                ? {
+                  ...s,
+                  membershipLevel: data.membershipLevel ?? s.membershipLevel,
+                  name: data.name ?? s.name,
+                  email: data.email ?? s.email,
+                }
+                : s
+            )
+          );
+        }
       }
       if (pRes && pRes.ok) {
         const pData = await pRes.json();
@@ -163,9 +190,23 @@ export default function AdminCertificates() {
     }
     setErrorMsg("");
     setCourseSearch("");
+    setStudentSearch("");
+    setIsStudentDropdownOpen(false);
     setShowAllCourses(false);
     setIsTreeDropdownOpen(false);
     setShowModal(true);
+
+    // Refresh student summaries in background so updated membership levels appear immediately
+    if (token) {
+      fetch(`${API_BASE_URL}/admin/students/summary`, { headers, cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data)) {
+            setStudents(data);
+          }
+        })
+        .catch(() => { });
+    }
   };
 
   const LEVEL_HIERARCHY: Record<string, number> = {
@@ -205,15 +246,25 @@ export default function AdminCertificates() {
   const studentEnrolledCourses: any[] = studentDetails?.courses || [];
 
   // Categorize courses into groups for tree rendering
-  const isStandaloneCourse = (c: any) =>
-    !c.levelCode || c.levelCode === "NONE" || String(c.levelCode).trim() === "";
+  const isStandaloneCourse = (c: any) => {
+    const lvl = String(c?.levelCode || "").toUpperCase().trim();
+    return !lvl || lvl === "NONE" || lvl === "STANDALONE";
+  };
+
+  // Strictly filter payment transactions to the selected student's email
+  const selectedEmail = String(selectedStudent?.email || "").toLowerCase().trim();
+  const studentCompletedTxs = paymentTxs.filter(
+    (tx: any) =>
+      tx.status === "completed" &&
+      (!selectedEmail || String(tx.customerEmail || "").toLowerCase().trim() === selectedEmail)
+  );
 
   // 1. Collect ALL Membership Tier Codes the student has purchased or unlocked
   const purchasedTierCodes = new Set<string>();
 
   // A. From completed payment transactions
-  paymentTxs.forEach((tx: any) => {
-    if (tx.status === "completed" && tx.tierCode && tx.tierCode !== "COURSE" && tx.tierCode !== "GENERAL") {
+  studentCompletedTxs.forEach((tx: any) => {
+    if (tx.tierCode && tx.tierCode !== "COURSE" && tx.tierCode !== "GENERAL") {
       const code = extractLevelCode(tx.tierCode) || tx.tierCode.toUpperCase().trim();
       if (code) purchasedTierCodes.add(code);
     }
@@ -222,6 +273,21 @@ export default function AdminCertificates() {
   // B. From student's assigned membership level (including cumulative level access)
   if (studentLevelCode && studentLevelCode !== "GENERAL") {
     purchasedTierCodes.add(studentLevelCode);
+
+    const dynamicTargetLevel = liveLevels.find(
+      (l) => String(l.code || "").toUpperCase().trim() === studentLevelCode
+    );
+    const dynamicRankNum =
+      typeof dynamicTargetLevel?.order === "number" ? dynamicTargetLevel.order : null;
+
+    if (dynamicRankNum !== null && liveLevels.length > 0) {
+      liveLevels.forEach((lvl) => {
+        const code = String(lvl.code || "").toUpperCase().trim();
+        if (code && code !== "GENERAL" && typeof lvl.order === "number" && lvl.order <= dynamicRankNum) {
+          purchasedTierCodes.add(code);
+        }
+      });
+    }
 
     const studentRankNum = LEVEL_HIERARCHY[studentLevelCode] ?? 0;
     if (studentRankNum > 0) {
@@ -244,14 +310,14 @@ export default function AdminCertificates() {
           (code === "L0"
             ? "Fast Track: Resin FastStart"
             : code === "L1"
-            ? "Explore Membership"
-            : code === "L2"
-            ? "Master Membership"
-            : code === "L3"
-            ? "Renaissance Certification"
-            : code === "L3+"
-            ? "Masters Club"
-            : `${code} Membership`),
+              ? "Explore Membership"
+              : code === "L2"
+                ? "Master Membership"
+                : code === "L3"
+                  ? "Renaissance Certification"
+                  : code === "L3+"
+                    ? "Masters Club"
+                    : `${code} Membership`),
         order: tierObj?.order ?? LEVEL_HIERARCHY[code] ?? 99,
       };
     })
@@ -262,32 +328,30 @@ export default function AdminCertificates() {
   const seenCourseIds = new Set<string>();
 
   studentEnrolledCourses.forEach((sc: any) => {
-    if (isStandaloneCourse(sc) && !seenCourseIds.has(sc.id)) {
+    const full = courses.find((c) => c.id === sc.id) || sc;
+    const uc = sc.UserCourse || sc.userCourse;
+    const isExpired = uc?.expiresAt ? new Date(uc.expiresAt).getTime() < Date.now() : false;
+    // Match student/courses visibility: hide unpublished courses unless actively unlocked (not expired)
+    if (full.isPublished === false && isExpired) return;
+    if (isStandaloneCourse(full) && !seenCourseIds.has(sc.id)) {
       seenCourseIds.add(sc.id);
-      const full = courses.find((c) => c.id === sc.id) || sc;
       purchasedStandaloneCourses.push(full);
     }
   });
 
-  paymentTxs.forEach((tx: any) => {
-    if (tx.status === "completed" && tx.courseId && !seenCourseIds.has(tx.courseId)) {
-      seenCourseIds.add(tx.courseId);
+  studentCompletedTxs.forEach((tx: any) => {
+    if (tx.courseId && !seenCourseIds.has(tx.courseId)) {
       const full = courses.find((c) => c.id === tx.courseId);
-      if (full) {
+      if (full && full.isPublished !== false && isStandaloneCourse(full)) {
+        seenCourseIds.add(tx.courseId);
         purchasedStandaloneCourses.push(full);
-      } else {
-        purchasedStandaloneCourses.push({
-          id: tx.courseId,
-          title: tx.tierName || "Purchased Standalone Masterclass",
-          levelCode: null,
-        });
       }
     }
   });
 
   // 3. Unpurchased Standalone & Other Levels (for Admin Override toggle only)
   const unpurchasedStandaloneCourses = courses.filter(
-    (c) => isStandaloneCourse(c) && !seenCourseIds.has(c.id)
+    (c) => c.isPublished !== false && isStandaloneCourse(c) && !seenCourseIds.has(c.id)
   );
   const otherLevels = liveLevels.filter((l) => !purchasedTierCodes.has(l.code));
 
@@ -297,36 +361,48 @@ export default function AdminCertificates() {
 
   const isFolderOpen = (key: string) => expandedFolders[key] !== false; // Open by default
 
-  // Currently selected course object
-  const selectedCourse = courses.find((c) => c.id === courseId);
+  const hasPurchasedTargets = purchasedTiersList.length > 0 || purchasedStandaloneCourses.length > 0;
 
-  // Collect all courses from all purchased memberships + purchased standalone courses
-  const allPurchasedCourses: any[] = [];
-  purchasedTiersList.forEach((tier) => {
-    const tierCourses = courses.filter((c) => String(c.levelCode).toUpperCase() === tier.code);
-    allPurchasedCourses.push(...tierCourses);
-  });
-  allPurchasedCourses.push(...purchasedStandaloneCourses);
+  // Reset target when student changes
+  useEffect(() => {
+    setSelectedTarget(null);
+  }, [studentId]);
 
-  const hasPurchasedCourses = allPurchasedCourses.length > 0;
-
-  // Auto-select course when student changes or purchases load
+  // Auto-select membership level or standalone course when student changes or purchases load
   useEffect(() => {
     if (!showModal) return;
-    if (allPurchasedCourses.length > 0) {
-      const isCurrentlyValid = allPurchasedCourses.some((c) => c.id === courseId);
-      if (!isCurrentlyValid) {
-        setCourseId(allPurchasedCourses[0].id);
-      }
+    if (showAllCourses && selectedTarget) return;
+
+    const isLevelValid =
+      selectedTarget?.type === "level" &&
+      purchasedTiersList.some((t) => t.code === selectedTarget.code);
+    const isCourseValid =
+      selectedTarget?.type === "course" &&
+      purchasedStandaloneCourses.some((c) => c.id === selectedTarget.id);
+
+    if (isLevelValid || isCourseValid) return;
+
+    if (purchasedTiersList.length > 0) {
+      const primaryTier =
+        purchasedTiersList.find((t) => t.code === studentLevelCode) ||
+        purchasedTiersList[purchasedTiersList.length - 1];
+      setSelectedTarget({ type: "level", code: primaryTier.code, name: primaryTier.name });
+      setCertifyTab("memberships");
+    } else if (purchasedStandaloneCourses.length > 0) {
+      const firstCourse = purchasedStandaloneCourses[0];
+      setSelectedTarget({ type: "course", id: firstCourse.id, title: firstCourse.title });
+      setCertifyTab("standalone");
     } else {
-      setCourseId("");
+      setSelectedTarget(null);
+      setCertifyTab("memberships");
     }
   }, [
     studentId,
     studentDetails,
     paymentTxs,
     showModal,
-    allPurchasedCourses.length,
+    purchasedTiersList.length,
+    purchasedStandaloneCourses.length,
   ]);
 
   // Helper to remove course numbering (e.g. "1. ", "2. ") from course names
@@ -396,7 +472,7 @@ export default function AdminCertificates() {
                 document.fonts.load("bold 26px 'Montserrat'"),
               ]);
             }
-          } catch (_) {}
+          } catch (_) { }
 
           // 3. Draw Student Profile Name (in elegant cursive calligraphy)
           ctx.save();
@@ -466,23 +542,28 @@ export default function AdminCertificates() {
 
   const handleAward = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentId || !courseId || !hasPurchasedCourses) {
-      setErrorMsg("Please select both a student and a purchased course.");
+    if (!studentId || !selectedTarget) {
+      setErrorMsg("Please select both a student and a membership level or standalone course.");
       return;
     }
     setIsSubmitting(true);
     setErrorMsg("");
     try {
       const studentName = selectedStudent?.name || "Student";
-      const courseTitle = cleanCourseTitle(selectedCourse?.title || "Resin Art Masterclass");
+      // On the certificate itself, show ONLY the membership title (without level number/code) or standalone course title
+      const certDisplayTitle =
+        selectedTarget.type === "level"
+          ? cleanCourseTitle(selectedTarget.name)
+          : cleanCourseTitle(selectedTarget.title || "Resin Art Masterclass");
+      const fileSlug = selectedTarget.type === "level" ? selectedTarget.code : selectedTarget.id;
       const todayDate = getFormattedTodayDate();
 
       // 1. Generate certificate matching Reference Image 2
-      const certBlob = await generateCertificateBlob(studentName, courseTitle, todayDate);
+      const certBlob = await generateCertificateBlob(studentName, certDisplayTitle, todayDate);
 
       // 2. Upload generated certificate image
       const formData = new FormData();
-      formData.append("file", certBlob, `certificate_${studentId}_${courseId}_${Date.now()}.png`);
+      formData.append("file", certBlob, `certificate_${studentId}_${fileSlug}_${Date.now()}.png`);
 
       let certUrl = "";
       try {
@@ -501,20 +582,31 @@ export default function AdminCertificates() {
 
       // Fallback url if upload response is empty
       if (!certUrl) {
-        certUrl = `/uploads/images/certificate_${studentId}_${courseId}.png`;
+        certUrl = `/uploads/images/certificate_${studentId}_${fileSlug}.png`;
       }
 
       // 3. Award certificate in database
+      const payload =
+        selectedTarget.type === "level"
+          ? {
+            studentId,
+            levelCode: selectedTarget.code,
+            pdfUrl: certUrl,
+            certificateUrl: certUrl,
+            title: `${certDisplayTitle} Completion Certificate`,
+          }
+          : {
+            studentId,
+            courseId: selectedTarget.id,
+            pdfUrl: certUrl,
+            certificateUrl: certUrl,
+            title: `${certDisplayTitle} Completion Certificate`,
+          };
+
       const res = await fetch(`${API_BASE_URL}/certificates/award`, {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          studentId,
-          courseId,
-          pdfUrl: certUrl,
-          certificateUrl: certUrl,
-          title: `${courseTitle} Completion Certificate`,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -670,8 +762,8 @@ export default function AdminCertificates() {
                   color: "text-green-400",
                 },
                 {
-                  label: "Courses Covered",
-                  value: new Set(certificates.map((c) => c.courseId)).size,
+                  label: "Courses / Levels Covered",
+                  value: new Set(certificates.map((c) => c.courseId || c.levelCode || c.title)).size,
                   color: "text-blue-400",
                 },
               ].map((stat) => (
@@ -720,14 +812,19 @@ export default function AdminCertificates() {
                         <p className="font-semibold text-stone-800">
                           {cleanCourseTitle(cert.course?.title || cert.Course?.title || (cert.title ? cert.title.replace(/ Completion Certificate$/i, "") : "Course"))}
                         </p>
+                        {cert.levelCode && (
+                          <span className="inline-block mt-0.5 text-[10px] font-bold text-[#942008] bg-[#fde5d6] px-1.5 py-0.5 rounded">
+                            {cert.levelCode} Membership
+                          </span>
+                        )}
                       </div>
                       <div className="col-span-2 sm:col-span-2 text-stone-500 text-sm">
                         {cert.createdAt
                           ? new Date(cert.createdAt).toLocaleDateString("en-IN", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            })
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })
                           : "—"}
                       </div>
                       <div className="col-span-2 sm:col-span-3 flex items-center justify-end gap-2 flex-wrap sm:flex-nowrap">
@@ -766,19 +863,31 @@ export default function AdminCertificates() {
         )}
       </main>
 
-      {/* Award Certificate Modal with Tree-Format Course Picker */}
+      {/* Award Certificate Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-[#ecdccb] rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl text-stone-900 max-h-[92vh] overflow-y-auto">
-            <div className="flex justify-between items-center mb-5 pb-3 border-b border-stone-100">
-              <h2 className="text-xl sm:text-2xl font-black text-stone-900 flex items-center gap-2">
-                <Award className="text-[#c4431d]" /> Award Certificate
-              </h2>
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-[#fcfaf7] border border-[#ecdccb] rounded-2xl sm:rounded-3xl p-4 sm:p-6 max-w-xl w-full shadow-[0_24px_60px_-15px_rgba(90,55,20,0.28)] text-stone-900 max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex justify-between items-start gap-3 mb-4 sm:mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#fff5ee] to-[#f8dfd0] border border-[#ecdccb] flex items-center justify-center text-[#942008] shrink-0">
+                  <Award size={20} />
+                </div>
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold text-stone-900 leading-tight">
+                    Award Certificate
+                  </h2>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Recognize your student&apos;s achievement.
+                  </p>
+                </div>
+              </div>
               <button
+                type="button"
                 onClick={() => setShowModal(false)}
-                className="p-2 hover:bg-stone-100 rounded-full text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-[#f5ebe0] rounded-full text-stone-400 hover:text-[#942008] transition-colors cursor-pointer"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
@@ -790,425 +899,400 @@ export default function AdminCertificates() {
               )}
 
               {/* 1. Select Student */}
-              <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <User size={14} className="text-[#c4431d]" /> Select Student
+              <div className="relative">
+                <label className="block text-xs font-bold text-stone-800 mb-2">
+                  Select student
                 </label>
-                <select
-                  required
-                  value={studentId}
-                  onChange={(e) => setStudentId(e.target.value)}
-                  className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-2 focus:ring-[#c4431d]/20 transition-all cursor-pointer font-medium text-xs sm:text-sm"
-                >
-                  {students.length === 0 ? (
-                    <option value="" disabled>No students available</option>
-                  ) : (
-                    students.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.email}) — {s.membershipLevel || "General"}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              {/* 2. Course Selection in Tree Format */}
-              <div className="relative" ref={treeDropdownRef}>
-                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <BookOpen size={14} className="text-[#c4431d]" /> Select Course to Certify
-                  </span>
-                  {hasPurchasedCourses && selectedCourse?.levelCode && (
-                    <span className="text-[10px] font-bold text-[#942008] bg-[#fde5d6] px-2 py-0.5 rounded-md">
-                      Level {selectedCourse.levelCode}
-                    </span>
-                  )}
-                  {hasPurchasedCourses && selectedCourse && isStandaloneCourse(selectedCourse) && (
-                    <span className="text-[10px] font-bold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-md">
-                      Standalone Course
-                    </span>
-                  )}
-                </label>
-
-                {/* Tree Dropdown Trigger Button */}
                 <button
                   type="button"
-                  disabled={!hasPurchasedCourses || loadingStudentDetails}
-                  onClick={() => {
-                    if (hasPurchasedCourses) {
-                      setIsTreeDropdownOpen((prev) => !prev);
-                    }
-                  }}
-                  className={`w-full border rounded-xl px-4 py-3 text-left flex items-center justify-between gap-3 transition-all ${
-                    !hasPurchasedCourses
-                      ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed opacity-80"
-                      : isTreeDropdownOpen
-                      ? "border-[#c4431d] ring-2 ring-[#c4431d]/20 bg-white cursor-pointer"
-                      : "bg-[#fcfaf7] border-stone-300 hover:border-[#c4431d]/60 cursor-pointer"
-                  }`}
+                  onClick={() => setIsStudentDropdownOpen((prev) => !prev)}
+                  className="w-full rounded-2xl border border-[#ecdccb] hover:border-[#d46534]/60 bg-white px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText
-                      size={16}
-                      className={hasPurchasedCourses ? "text-[#c4431d] shrink-0" : "text-stone-400 shrink-0"}
-                    />
-                    <div className="min-w-0 truncate">
-                      {loadingStudentDetails ? (
-                        <span className="text-stone-400 text-xs sm:text-sm flex items-center gap-2">
-                          <Loader2 size={13} className="animate-spin text-[#c4431d]" /> Checking student purchases...
-                        </span>
-                      ) : !hasPurchasedCourses ? (
-                        <span className="text-stone-500 font-semibold text-xs sm:text-sm">
-                          No course purchased by this student
-                        </span>
-                      ) : selectedCourse ? (
-                        <span className="font-bold text-stone-900 text-xs sm:text-sm truncate">
-                          {selectedCourse.title}
-                        </span>
-                      ) : (
-                        <span className="text-stone-400 text-xs sm:text-sm">
-                          Select a purchased course...
-                        </span>
-                      )}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                      {(selectedStudent?.name || "S")
+                        .split(" ")
+                        .map((p: string) => p.charAt(0))
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-stone-900 truncate">
+                        {selectedStudent?.name || "Select a student"}
+                      </p>
+                      <p className="text-xs text-stone-500 truncate">
+                        {selectedStudent?.email || ""}
+                      </p>
                     </div>
                   </div>
-                  {hasPurchasedCourses && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-semibold text-[#b4532a]">
+                      {studentLevelCode
+                        ? `Level ${studentLevelCode.replace(/^L/i, "")}`
+                        : "General"}
+                    </span>
                     <ChevronDown
-                      size={18}
-                      className={`text-stone-400 shrink-0 transition-transform duration-200 ${
-                        isTreeDropdownOpen ? "rotate-180 text-[#c4431d]" : ""
-                      }`}
+                      size={15}
+                      className={`text-stone-400 transition-transform ${isStudentDropdownOpen ? "rotate-180" : ""
+                        }`}
                     />
-                  )}
+                  </div>
                 </button>
 
-                {/* Tree Dropdown Menu */}
-                {isTreeDropdownOpen && hasPurchasedCourses && (
-                  <div className="absolute top-full left-0 right-0 mt-1.5 z-50 bg-white border border-[#ecdccb] rounded-2xl shadow-[0_16px_36px_-8px_rgba(90,55,20,0.18)] max-h-80 overflow-y-auto p-2.5 divide-y divide-stone-100 animate-in fade-in zoom-in-95 duration-150">
-                    {/* Search inside tree */}
+                {isStudentDropdownOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-1.5 z-50 bg-white border border-stone-200 rounded-2xl shadow-xl p-2 max-h-64 overflow-y-auto">
                     <div className="pb-2">
                       <div className="flex items-center gap-2 bg-[#faf8f5] border border-stone-200 rounded-xl px-3 py-1.5">
-                        <Search size={14} className="text-stone-400 shrink-0" />
+                        <Search size={13} className="text-stone-400 shrink-0" />
                         <input
                           type="text"
-                          value={courseSearch}
-                          onChange={(e) => setCourseSearch(e.target.value)}
-                          placeholder="Filter course title..."
+                          value={studentSearch}
+                          onChange={(e) => setStudentSearch(e.target.value)}
+                          placeholder="Search student name or email..."
                           className="w-full bg-transparent text-xs text-stone-800 placeholder:text-stone-400 outline-none"
                         />
                       </div>
                     </div>
+                    <div className="space-y-0.5">
+                      {students
+                        .filter(
+                          (s) =>
+                            !studentSearch.trim() ||
+                            `${s.name} ${s.email}`.toLowerCase().includes(studentSearch.toLowerCase())
+                        )
+                        .map((s) => {
+                          const isCurrent = s.id === studentId;
+                          const lvl = extractLevelCode(s.membershipLevel);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => {
+                                setStudentId(s.id);
+                                setIsStudentDropdownOpen(false);
+                              }}
+                              className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${isCurrent ? "bg-[#fff5ee]" : "hover:bg-stone-50"
+                                }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-stone-900 truncate">
+                                  {s.name}
+                                </p>
+                                <p className="text-[11px] text-stone-500 truncate">{s.email}</p>
+                              </div>
+                              <span className="text-[11px] font-semibold text-[#b4532a] shrink-0">
+                                {lvl ? `Level ${lvl.replace(/^L/i, "")}` : "General"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
 
-                    {/* Tree Node 1: All Purchased Membership Tiers */}
+              {/* 2. What would you like to certify? */}
+              <div>
+                <h3 className="text-sm font-bold text-stone-900">
+                  What would you like to certify?
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5 mb-3">
+                  Select a purchased membership or standalone course.
+                </p>
+
+                {/* Segmented Tabs */}
+                <div className="grid grid-cols-2 p-1 rounded-2xl bg-[#f5ebe0]/70 border border-[#ecdccb] mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setCertifyTab("memberships")}
+                    className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer truncate ${certifyTab === "memberships"
+                        ? "bg-white text-[#942008] font-bold shadow-2xs"
+                        : "text-stone-600 hover:text-stone-900 font-medium"
+                      }`}
+                  >
+                    Memberships ({purchasedTiersList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCertifyTab("standalone")}
+                    className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer truncate ${certifyTab === "standalone"
+                        ? "bg-white text-[#942008] font-bold shadow-2xs"
+                        : "text-stone-600 hover:text-stone-900 font-medium"
+                      }`}
+                  >
+                    Standalone courses
+                    {purchasedStandaloneCourses.length > 0
+                      ? ` (${purchasedStandaloneCourses.length})`
+                      : ""}
+                  </button>
+                </div>
+
+                {/* Radio Cards List */}
+                {loadingStudentDetails ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-stone-400">
+                    <Loader2 size={15} className="animate-spin text-[#c4431d]" />
+                    <span>Checking student purchases...</span>
+                  </div>
+                ) : certifyTab === "memberships" ? (
+                  <div className="space-y-2 sm:space-y-2.5 max-h-[324px] sm:max-h-[344px] overflow-y-auto pr-1">
                     {purchasedTiersList.map((tier) => {
-                      const tierCourses = courses.filter(
-                        (c) => String(c.levelCode).toUpperCase() === tier.code
-                      );
-                      if (tierCourses.length === 0) return null;
-                      const isOpen = isFolderOpen(`tier_${tier.code}`);
-
+                      const isSelected =
+                        selectedTarget?.type === "level" && selectedTarget.code === tier.code;
                       return (
-                        <div key={tier.code} className="py-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleFolder(`tier_${tier.code}`)}
-                            className="w-full flex items-center justify-between text-left px-2 py-1.5 rounded-lg hover:bg-stone-50 text-xs font-bold transition-colors cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2 text-[#942008]">
-                              {isOpen ? (
-                                <FolderOpen size={16} className="text-[#c4431d] shrink-0" />
-                              ) : (
-                                <Folder size={16} className="text-[#c4431d] shrink-0" />
-                              )}
-                              <span className="font-black">
-                                📂 {tier.name} ({tier.code}) — {tierCourses.length} Courses
-                              </span>
-                              <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-md font-bold">
-                                ✓ Purchased
-                              </span>
+                        <button
+                          key={tier.code}
+                          type="button"
+                          onClick={() =>
+                            setSelectedTarget({ type: "level", code: tier.code, name: tier.name })
+                          }
+                          className={`w-full p-3 sm:p-3.5 rounded-2xl border text-left flex items-center justify-between gap-2.5 sm:gap-3 transition-all cursor-pointer ${isSelected
+                              ? "border-[#d46534] bg-[#fff5ee]/70"
+                              : "border-stone-200/90 bg-white hover:border-stone-300"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <span
+                              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${isSelected
+                                  ? "bg-[#f8dfd0] text-[#942008]"
+                                  : "bg-[#f5f3ef] text-stone-700"
+                                }`}
+                            >
+                              {tier.code}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-stone-900 truncate">
+                                {tier.name}
+                              </p>
+                              <p className="text-xs text-stone-500">Purchased membership</p>
                             </div>
-                            {isOpen ? (
-                              <ChevronDown size={14} className="text-stone-400" />
-                            ) : (
-                              <ChevronRight size={14} className="text-stone-400" />
-                            )}
-                          </button>
-
-                          {isOpen && (
-                            <div className="relative pl-6 mt-1 space-y-0.5 before:content-[''] before:absolute before:left-3.5 before:top-1 before:bottom-3 before:w-px before:bg-stone-200">
-                              {tierCourses
-                                .filter((c) =>
-                                  !courseSearch.trim() ||
-                                  c.title.toLowerCase().includes(courseSearch.toLowerCase())
-                                )
-                                .map((c) => {
-                                  const isSelected = courseId === c.id;
-                                  return (
-                                    <div key={c.id} className="relative flex items-center">
-                                      <span className="absolute -left-2.5 w-2.5 h-px bg-stone-200" />
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setCourseId(c.id);
-                                          setIsTreeDropdownOpen(false);
-                                        }}
-                                        className={`w-full py-1.5 px-2.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                                          isSelected
-                                            ? "bg-[#fff5ee] text-[#942008] font-bold border border-[#f5ded0] shadow-2xs"
-                                            : "hover:bg-[#faf8f5] text-stone-700"
-                                        }`}
-                                      >
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <FileText
-                                            size={13}
-                                            className={isSelected ? "text-[#c4431d] shrink-0" : "text-stone-400 shrink-0"}
-                                          />
-                                          <span className="truncate">{c.title}</span>
-                                        </div>
-                                        {isSelected && <Check size={14} className="text-[#c4431d] shrink-0" />}
-                                      </button>
-                                    </div>
-                                  );
-                                })}
-                            </div>
+                          </div>
+                          {isSelected ? (
+                            <CheckCircle2 size={20} className="text-[#c4431d] shrink-0" />
+                          ) : (
+                            <span className="w-5 h-5 rounded-full bg-stone-300/80 shrink-0" />
                           )}
-                        </div>
+                        </button>
                       );
                     })}
 
-                    {/* Tree Node 2: Purchased Standalone Courses (Only standalone courses the student has purchased) */}
-                    {purchasedStandaloneCourses.length > 0 && (
-                      <div className="py-2">
-                        <button
-                          type="button"
-                          onClick={() => toggleFolder("standalone")}
-                          className="w-full flex items-center justify-between text-left px-2 py-1.5 rounded-lg hover:bg-stone-50 text-xs font-bold transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2 text-stone-900">
-                            {expandedFolders.standalone ? (
-                              <FolderOpen size={16} className="text-orange-500 shrink-0" />
+                    {showAllCourses &&
+                      otherLevels.map((lvl) => {
+                        const isSelected =
+                          selectedTarget?.type === "level" && selectedTarget.code === lvl.code;
+                        return (
+                          <button
+                            key={lvl.code}
+                            type="button"
+                            onClick={() =>
+                              setSelectedTarget({
+                                type: "level",
+                                code: lvl.code,
+                                name: lvl.name || `${lvl.code} Membership`,
+                              })
+                            }
+                            className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${isSelected
+                                ? "border-[#d46534] bg-[#fff5ee]/70"
+                                : "border-dashed border-stone-200 bg-white hover:border-stone-300"
+                              }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${isSelected
+                                    ? "bg-[#f8dfd0] text-[#942008]"
+                                    : "bg-stone-100 text-stone-600"
+                                  }`}
+                              >
+                                {lvl.code}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-stone-900 truncate">
+                                  {lvl.name || lvl.code}
+                                </p>
+                                <p className="text-xs text-stone-400">Admin override</p>
+                              </div>
+                            </div>
+                            {isSelected ? (
+                              <CheckCircle2 size={20} className="text-[#c4431d] shrink-0" />
                             ) : (
-                              <Folder size={16} className="text-orange-500 shrink-0" />
+                              <span className="w-5 h-5 rounded-full bg-stone-300/80 shrink-0" />
                             )}
-                            <span className="font-black">
-                              🎨 Purchased Standalone Courses ({purchasedStandaloneCourses.length})
-                            </span>
-                            <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-md font-bold">
-                              ✓ Purchased
-                            </span>
-                          </div>
-                          {expandedFolders.standalone ? (
-                            <ChevronDown size={14} className="text-stone-400" />
-                          ) : (
-                            <ChevronRight size={14} className="text-stone-400" />
-                          )}
-                        </button>
+                          </button>
+                        );
+                      })}
 
-                        {expandedFolders.standalone && (
-                          <div className="relative pl-6 mt-1 space-y-0.5 before:content-[''] before:absolute before:left-3.5 before:top-1 before:bottom-3 before:w-px before:bg-stone-200">
-                            {purchasedStandaloneCourses
-                              .filter((c) =>
-                                !courseSearch.trim() ||
-                                c.title.toLowerCase().includes(courseSearch.toLowerCase())
-                              )
-                              .map((c) => {
-                                const isSelected = courseId === c.id;
-                                return (
-                                  <div key={c.id} className="relative flex items-center">
-                                    <span className="absolute -left-2.5 w-2.5 h-px bg-stone-200" />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setCourseId(c.id);
-                                        setIsTreeDropdownOpen(false);
-                                      }}
-                                      className={`w-full py-1.5 px-2.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                                        isSelected
-                                          ? "bg-[#fff5ee] text-[#942008] font-bold border border-[#f5ded0] shadow-2xs"
-                                          : "hover:bg-[#faf8f5] text-stone-700"
-                                      }`}
-                                    >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <FileText
-                                          size={13}
-                                          className={isSelected ? "text-[#c4431d] shrink-0" : "text-stone-400 shrink-0"}
-                                        />
-                                        <span className="truncate">{c.title}</span>
-                                      </div>
-                                      {isSelected && <Check size={14} className="text-[#c4431d] shrink-0" />}
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Empty State: Student has neither purchased memberships nor standalone courses */}
-                    {purchasedTiersList.length === 0 && purchasedStandaloneCourses.length === 0 && !showAllCourses && (
-                      <div className="py-6 px-4 text-center">
-                        <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center mx-auto mb-2 text-stone-400">
-                          <BookOpen size={18} />
-                        </div>
-                        <p className="text-xs font-bold text-stone-800">No Purchased Courses</p>
-                        <p className="text-[11px] text-stone-400 mt-0.5 max-w-xs mx-auto">
-                          This student has not purchased any membership or standalone course yet.
+                    {purchasedTiersList.length === 0 && !showAllCourses && (
+                      <div className="py-6 px-4 text-center rounded-2xl border border-dashed border-stone-200 bg-[#faf8f5]">
+                        <p className="text-xs font-bold text-stone-700">No Purchased Memberships</p>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          This student has not purchased a membership tier yet.
                         </p>
                         <button
                           type="button"
                           onClick={() => setShowAllCourses(true)}
-                          className="mt-2.5 text-xs text-[#c4431d] font-bold hover:underline cursor-pointer"
+                          className="mt-2 text-xs text-[#c4431d] font-bold hover:underline cursor-pointer"
                         >
-                          Browse all courses (Admin Override) →
+                          Browse all memberships (Admin Override) →
                         </button>
                       </div>
                     )}
-
-                    {/* Admin Override Section (Show all other courses only when manually expanded) */}
-                    {showAllCourses && (
-                      <div className="pt-2 space-y-2 border-t border-dashed border-stone-200">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-2 flex items-center justify-between">
-                          <span>Other Courses (Admin Override)</span>
-                          <button
-                            type="button"
-                            onClick={() => setShowAllCourses(false)}
-                            className="text-[10px] text-[#c4431d] hover:underline cursor-pointer font-bold"
-                          >
-                            Hide
-                          </button>
-                        </div>
-
-                        {/* Unpurchased Standalone Courses */}
-                        {unpurchasedStandaloneCourses.length > 0 && (
-                          <div>
-                            <div className="text-[11px] font-bold text-stone-600 px-2 py-1">
-                              🎨 Other Standalone Courses ({unpurchasedStandaloneCourses.length})
-                            </div>
-                            <div className="pl-4 space-y-0.5">
-                              {unpurchasedStandaloneCourses
-                                .filter((c) =>
-                                  !courseSearch.trim() ||
-                                  c.title.toLowerCase().includes(courseSearch.toLowerCase())
-                                )
-                                .map((c) => {
-                                  const isSelected = courseId === c.id;
-                                  return (
-                                    <button
-                                      key={c.id}
-                                      type="button"
-                                      onClick={() => {
-                                        setCourseId(c.id);
-                                        setIsTreeDropdownOpen(false);
-                                      }}
-                                      className={`w-full py-1.5 px-2.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                                        isSelected
-                                          ? "bg-[#fff5ee] text-[#942008] font-bold border border-[#f5ded0]"
-                                          : "hover:bg-[#faf8f5] text-stone-600"
-                                      }`}
-                                    >
-                                      <span className="truncate">{c.title}</span>
-                                      {isSelected && <Check size={14} className="text-[#c4431d] shrink-0" />}
-                                    </button>
-                                  );
-                                })}
+                  </div>
+                ) : (
+                  <div className="space-y-2 sm:space-y-2.5 max-h-[324px] sm:max-h-[344px] overflow-y-auto pr-1">
+                    {purchasedStandaloneCourses.map((c) => {
+                      const isSelected =
+                        selectedTarget?.type === "course" && selectedTarget.id === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedTarget({ type: "course", id: c.id, title: c.title })
+                          }
+                          className={`w-full p-3 sm:p-3.5 rounded-2xl border text-left flex items-center justify-between gap-2.5 sm:gap-3 transition-all cursor-pointer ${isSelected
+                              ? "border-[#d46534] bg-[#fff5ee]/70"
+                              : "border-stone-200/90 bg-white hover:border-stone-300"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <span
+                              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${isSelected
+                                  ? "bg-[#f8dfd0] text-[#942008]"
+                                  : "bg-[#f5f3ef] text-stone-700"
+                                }`}
+                            >
+                              <BookOpen size={16} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-stone-900 truncate">
+                                {c.title}
+                              </p>
+                              <p className="text-xs text-stone-500">Purchased standalone course</p>
                             </div>
                           </div>
-                        )}
+                          {isSelected ? (
+                            <CheckCircle2 size={20} className="text-[#c4431d] shrink-0" />
+                          ) : (
+                            <span className="w-5 h-5 rounded-full bg-stone-300/80 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
 
-                        {/* Other Membership Levels */}
-                        {otherLevels.map((lvl) => {
-                          const lvlCourses = courses.filter(
-                            (c) => String(c.levelCode).toUpperCase() === lvl.code
-                          );
-                          if (lvlCourses.length === 0) return null;
-                          return (
-                            <div key={lvl.code}>
-                              <div className="text-[11px] font-bold text-stone-600 px-2 py-1">
-                                📂 {lvl.name || lvl.code} ({lvlCourses.length} Courses)
-                              </div>
-                              <div className="pl-4 space-y-0.5">
-                                {lvlCourses
-                                  .filter((c) =>
-                                    !courseSearch.trim() ||
-                                    c.title.toLowerCase().includes(courseSearch.toLowerCase())
-                                  )
-                                  .map((c) => {
-                                    const isSelected = courseId === c.id;
-                                    return (
-                                      <button
-                                        key={c.id}
-                                        type="button"
-                                        onClick={() => {
-                                          setCourseId(c.id);
-                                          setIsTreeDropdownOpen(false);
-                                        }}
-                                        className={`w-full py-1.5 px-2.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                                          isSelected
-                                            ? "bg-[#fff5ee] text-[#942008] font-bold border border-[#f5ded0]"
-                                            : "hover:bg-[#faf8f5] text-stone-600"
-                                        }`}
-                                      >
-                                        <span className="truncate">{c.title}</span>
-                                        {isSelected && <Check size={14} className="text-[#c4431d] shrink-0" />}
-                                      </button>
-                                    );
-                                  })}
+                    {showAllCourses &&
+                      unpurchasedStandaloneCourses.map((c) => {
+                        const isSelected =
+                          selectedTarget?.type === "course" && selectedTarget.id === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() =>
+                              setSelectedTarget({ type: "course", id: c.id, title: c.title })
+                            }
+                            className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${isSelected
+                                ? "border-[#d46534] bg-[#fff5ee]/70"
+                                : "border-dashed border-stone-200 bg-white hover:border-stone-300"
+                              }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isSelected
+                                    ? "bg-[#f8dfd0] text-[#942008]"
+                                    : "bg-stone-100 text-stone-600"
+                                  }`}
+                              >
+                                <BookOpen size={16} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-stone-900 truncate">
+                                  {c.title}
+                                </p>
+                                <p className="text-xs text-stone-400">Admin override</p>
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                            {isSelected ? (
+                              <CheckCircle2 size={20} className="text-[#c4431d] shrink-0" />
+                            ) : (
+                              <span className="w-5 h-5 rounded-full bg-stone-300/80 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
 
-                    {/* Bottom Link to expand all courses if needed */}
-                    {!showAllCourses && (purchasedTiersList.length > 0 || purchasedStandaloneCourses.length > 0) && (
-                      <div className="pt-2 text-center border-t border-dashed border-stone-200 mt-2">
+                    {purchasedStandaloneCourses.length === 0 && !showAllCourses && (
+                      <div className="py-6 px-4 text-center rounded-2xl border border-dashed border-stone-200 bg-[#faf8f5]">
+                        <p className="text-xs font-bold text-stone-700">
+                          No Purchased Standalone Courses
+                        </p>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          This student has not purchased any standalone course yet.
+                        </p>
                         <button
                           type="button"
                           onClick={() => setShowAllCourses(true)}
-                          className="text-[11px] text-stone-400 hover:text-[#c4431d] font-semibold transition-colors cursor-pointer"
+                          className="mt-2 text-xs text-[#c4431d] font-bold hover:underline cursor-pointer"
                         >
-                          + Need to certify an unpurchased course? Click here
+                          Browse all standalone courses (Admin Override) →
                         </button>
                       </div>
                     )}
                   </div>
                 )}
+
+                {/* Admin Override Toggle (commented out per request)
+                {(purchasedTiersList.length > 0 || purchasedStandaloneCourses.length > 0) && (
+                  <div className="mt-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCourses((prev) => !prev)}
+                      className="text-[11px] text-stone-400 hover:text-[#c4431d] font-semibold transition-colors cursor-pointer"
+                    >
+                      {showAllCourses
+                        ? "Hide unpurchased items"
+                        : "+ Need to certify another level or course?"}
+                    </button>
+                  </div>
+                )}
+                */}
               </div>
 
-              {/* 4. PDF URL (optional) - Commented as requested */}
-              {/*
-              <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
-                  PDF URL (optional)
-                </label>
-                <input
-                  type="url"
-                  value={pdfUrl}
-                  onChange={(e) => setPdfUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-2 focus:ring-[#c4431d]/20 transition-all text-xs sm:text-sm"
-                />
-              </div>
+              {/* 3. Certificate Summary Box (commented out per request)
+              {selectedTarget && (
+                <div className="rounded-2xl bg-[#faf7f4] border border-stone-200/80 px-4 py-3 flex items-center gap-3">
+                  <FileText size={18} className="text-[#942008] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-stone-500">Certificate will be issued for</p>
+                    <p className="text-sm font-bold text-stone-900 truncate">
+                      {selectedTarget.type === "level"
+                        ? cleanCourseTitle(selectedTarget.name)
+                        : cleanCourseTitle(selectedTarget.title)}
+                    </p>
+                  </div>
+                </div>
+              )}
               */}
 
               {/* Modal Buttons */}
-              <div className="flex gap-3 pt-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2 sm:gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold rounded-xl transition-colors border border-stone-300 cursor-pointer text-xs sm:text-sm"
+                  className="px-5 py-2.5 rounded-full bg-white hover:bg-[#fff5ee] text-stone-700 font-bold transition-colors border border-[#ecdccb] cursor-pointer text-xs sm:text-sm"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || !studentId || !courseId || !hasPurchasedCourses}
-                  className="flex-1 py-3 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white disabled:opacity-50 rounded-xl font-bold transition-all shadow-md shadow-[#c4431d]/25 cursor-pointer flex items-center justify-center gap-2 text-xs sm:text-sm"
+                  disabled={isSubmitting || !studentId || !selectedTarget}
+                  className="px-6 py-2.5 rounded-full bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white disabled:opacity-50 font-bold transition-all shadow-md shadow-[#c4431d]/25 cursor-pointer inline-flex items-center justify-center gap-2 text-xs sm:text-sm"
                 >
-                  {isSubmitting && <Loader2 size={16} className="animate-spin" />}
-                  <span>{isSubmitting ? "Generating Certificate..." : "Award Certificate"}</span>
+                  {isSubmitting ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Award size={15} />
+                  )}
+                  <span>{isSubmitting ? "Generating Certificate..." : "Award certificate"}</span>
                 </button>
               </div>
             </form>

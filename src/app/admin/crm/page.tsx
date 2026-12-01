@@ -520,7 +520,15 @@ export default function AdminCrmPage() {
 
   if (isAuthChecking) {
     return (
-      <div className="min-h-screen bg-[#fcfaf7] flex items-center justify-center p-4">
+      <div
+        className="min-h-screen bg-[#faf8f5] text-stone-900 flex items-center justify-center p-4 lg:pl-64"
+        style={{
+          backgroundColor: "#faf8f5",
+          backgroundImage: "radial-gradient(circle, #e2ded4 1.5px, transparent 1.5px)",
+          backgroundSize: "24px 24px",
+          backgroundAttachment: "fixed",
+        }}
+      >
         <div className="text-center space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-[#c4431d] mx-auto" />
           <p className="text-stone-600 text-xs font-semibold tracking-wide">
@@ -532,14 +540,22 @@ export default function AdminCrmPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fbf8f4] flex flex-col font-sans selection:bg-[#c4431d] selection:text-white">
+    <div
+      className="min-h-screen bg-[#faf8f5] text-stone-900 transition-colors lg:pl-64 flex flex-col font-sans selection:bg-[#c4431d] selection:text-white"
+      style={{
+        backgroundColor: "#faf8f5",
+        backgroundImage: "radial-gradient(circle, #e2ded4 1.5px, transparent 1.5px)",
+        backgroundSize: "24px 24px",
+        backgroundAttachment: "fixed",
+      }}
+    >
       <AdminNav user={user} logout={logout} title="CRM &amp; Lead Pipeline" />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col gap-5">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5">
         {/* TOP STATUS RIBBON & KPI CARDS */}
-        <section className="bg-white border border-[#ecdccb] rounded-3xl p-5 shadow-[0_4px_20px_-8px_rgba(90,55,20,0.06)] shrink-0">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-stone-100">
-            <div>
+        <section className="bg-white border border-[#ecdccb] rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_4px_20px_-8px_rgba(90,55,20,0.06)] shrink-0">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-stone-100">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap mb-1">
                 <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-bold bg-[#c4431d]/10 text-[#942008] border border-[#c4431d]/30">
                   <Sparkles size={12} />
@@ -549,7 +565,7 @@ export default function AdminCrmPage() {
                   Normalized Deduplication • Strict Payment Verification
                 </span>
               </div>
-              <h1 className="text-2xl font-black text-stone-900 tracking-tight">
+              <h1 className="text-lg sm:text-xl lg:text-2xl font-black text-stone-900 tracking-tight">
                 CRM &amp; Student Pipeline Command Center
               </h1>
             </div>

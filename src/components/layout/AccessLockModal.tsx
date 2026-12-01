@@ -30,7 +30,7 @@ export const AccessLockModal = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in duration-200 font-sans">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in duration-200 font-sans">
         <div
           className="relative w-full max-w-lg rounded-3xl border border-[#ecdccb] bg-white p-6 sm:p-8 shadow-2xl text-stone-900 animate-in zoom-in-95 duration-200"
           role="dialog"

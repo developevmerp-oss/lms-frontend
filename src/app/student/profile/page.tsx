@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -235,7 +235,7 @@ export default function StudentProfile() {
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full bg-[#fde5d6]/70 border border-[#f5ded0] text-[#942008] text-xs sm:text-xs font-bold inline-flex items-center gap-1.5">
                         <span>{currentTier?.icon || "👑"}</span>
-                        <span>{currentTier?.name || "Masters Club: Artistry Pinnacle"} ({currentTier?.code || "L3+"})</span>
+                        <span>{currentTier?.name || "Masters Club: Artistry Pinnacle"}</span>
                       </span>
                     )}
                   </div>

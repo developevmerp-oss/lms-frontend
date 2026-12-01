@@ -17,32 +17,32 @@ export const SkillMastery = ({ skills }: { skills: any }) => {
   const dynamicData = [
     {
       subject: "Skill Mastery",
-      score: skills?.skillMastery || skills?.resinBasics || 70,
+      score: Number(skills?.skillMastery ?? skills?.resinBasics ?? 0),
       fullMark: 100,
     },
     {
       subject: "Consistency",
-      score: skills?.consistency || skills?.mixing || 75,
+      score: Number(skills?.consistency ?? skills?.mixing ?? 0),
       fullMark: 100,
     },
     {
       subject: "Creative Excellence",
-      score: skills?.creativeExcellence || skills?.creativity || 80,
+      score: Number(skills?.creativeExcellence ?? skills?.creativity ?? 0),
       fullMark: 100,
     },
     {
       subject: "Growth & Action",
-      score: skills?.implementationGrowth || skills?.colourTheory || 65,
+      score: Number(skills?.implementationGrowth ?? skills?.colourTheory ?? 0),
       fullMark: 100,
     },
     {
       subject: "Business Progress",
-      score: skills?.businessProgress || skills?.finishing || 60,
+      score: Number(skills?.businessProgress ?? skills?.finishing ?? 0),
       fullMark: 100,
     },
     {
       subject: "Leadership",
-      score: skills?.communityLeadership || skills?.professionalQuality || 65,
+      score: Number(skills?.communityLeadership ?? skills?.professionalQuality ?? 0),
       fullMark: 100,
     },
   ];

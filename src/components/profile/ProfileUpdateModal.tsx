@@ -4,6 +4,10 @@ import React, { useState, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "@/config/api";
 import { uploadMediaFile } from "../../utils/uploadFile";
+import { useForm } from "react-hook-form";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as Yup from "yup";
+import { IndiaFlag } from "@/components/ui/IndiaFlag";
 import {
   X,
   Camera,
@@ -29,6 +33,46 @@ interface ProfileUpdateModalProps {
   onLogout?: () => void;
 }
 
+type ProfileFormData = {
+  name: string;
+  avatarUrl?: string;
+  city?: string;
+  phone?: string;
+  bio?: string;
+  password?: string;
+};
+
+const profileSchema: Yup.ObjectSchema<ProfileFormData> = Yup.object().shape({
+  name: Yup.string()
+    .trim()
+    .required("Full name is required")
+    .matches(/^[a-zA-Z\s]+$/, "Only alphabets are allowed in name")
+    .min(2, "Name must be at least 2 characters"),
+  avatarUrl: Yup.string().optional(),
+  city: Yup.string().trim().optional(),
+  phone: Yup.string()
+    .trim()
+    .optional()
+    .test(
+      "digits-only",
+      "Phone number must contain only numbers",
+      (val) => !val || /^\d+$/.test(val.replace(/\s+/g, ""))
+    )
+    .test(
+      "ten-digits",
+      "Phone number must be exactly 10 digits",
+      (val) => !val || val.replace(/\s+/g, "").length === 10
+    ),
+  bio: Yup.string().trim().max(500, "Bio must be under 500 characters").optional(),
+  password: Yup.string()
+    .optional()
+    .test(
+      "min-len-if-set",
+      "Password must be at least 6 characters",
+      (val) => !val || val.trim().length >= 6
+    ),
+});
+
 const AVATAR_PRESETS = [
   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=250&auto=format&fit=crop",
   "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=250&auto=format&fit=crop",
@@ -51,35 +95,98 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
     }
   };
 
-  const [formData, setFormData] = useState({
-    name: (user?.name && user.name !== "Admin") ? user.name : (user?.name === "Admin" ? "Yug" : "Yug"),
-    avatarUrl: user?.avatarUrl || "",
-    city: user?.city || "",
-    phone: user?.phone || "",
-    bio: user?.bio || "",
-    password: "",
-  });
-
   const [previewAvatar, setPreviewAvatar] = useState<string>(user?.avatarUrl || "");
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  const sanitizeInitialPhone = (ph?: string) => {
+    if (!ph) return "";
+    return ph.replace(/\D/g, "").slice(-10);
+  };
+
+  const {
+    register,
+    handleSubmit: handleFormSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<ProfileFormData>({
+    resolver: yupResolver(profileSchema),
+    mode: "onTouched",
+    defaultValues: {
+      name: (user?.name && user.name !== "Admin") ? user.name : "Yug",
+      avatarUrl: user?.avatarUrl || "",
+      city: user?.city || "",
+      phone: sanitizeInitialPhone(user?.phone),
+      bio: user?.bio || "",
+      password: "",
+    },
+  });
+
+  const watchName = watch("name");
+  const watchPhone = watch("phone");
+
+  const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ["Backspace", "Tab", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Home", "End"].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    if (!/^[a-zA-Z\s]$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cleaned = e.target.value.replace(/[^a-zA-Z\s]/g, "");
+    setValue("name", cleaned, { shouldValidate: true, shouldTouch: true });
+  };
+
+  const handlePhoneKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ["Backspace", "Tab", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Home", "End"].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    if (!/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      return;
+    }
+    const target = e.target as HTMLInputElement;
+    const selectedLength = (target.selectionEnd ?? 0) - (target.selectionStart ?? 0);
+    if (target.value.length >= 10 && selectedLength === 0) {
+      e.preventDefault();
+    }
+  };
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setValue("phone", digitsOnly, { shouldValidate: true, shouldTouch: true });
+  };
+
   // Sync if user data changes
   React.useEffect(() => {
     if (user) {
-      setFormData({
+      reset({
         name: (user.name && user.name !== "Admin") ? user.name : "Yug",
         avatarUrl: user.avatarUrl || "",
         city: user.city || "",
-        phone: user.phone || "",
+        phone: sanitizeInitialPhone(user.phone),
         bio: user.bio || "",
         password: "",
       });
       setPreviewAvatar(user.avatarUrl || "");
+      setErrorMsg("");
+      setSuccessMsg("");
     }
-  }, [user, isOpen]);
+  }, [user, isOpen, reset]);
 
   if (!isOpen) return null;
 
@@ -98,7 +205,7 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
       const storedToken = typeof window !== "undefined" ? localStorage.getItem("token") : null;
       const { url } = await uploadMediaFile(file, storedToken);
       setPreviewAvatar(url);
-      setFormData((prev) => ({ ...prev, avatarUrl: url }));
+      setValue("avatarUrl", url);
     } catch (err: any) {
       setErrorMsg(`Avatar upload failed: ${err.message || "Unknown error"}`);
     } finally {
@@ -108,31 +215,25 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
 
   const handlePresetSelect = (url: string) => {
     setPreviewAvatar(url);
-    setFormData((prev) => ({ ...prev, avatarUrl: url }));
+    setValue("avatarUrl", url);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.name.trim()) {
-      setErrorMsg("Name is required");
-      return;
-    }
-
+  const onSubmitProfile = async (values: ProfileFormData) => {
     setIsSaving(true);
     setErrorMsg("");
     setSuccessMsg("");
 
     try {
       const bodyPayload: any = {
-        name: formData.name.trim(),
-        avatarUrl: formData.avatarUrl,
-        city: formData.city.trim(),
-        phone: formData.phone.trim(),
-        bio: formData.bio.trim(),
+        name: values.name.trim(),
+        avatarUrl: values.avatarUrl || "",
+        city: (values.city || "").trim(),
+        phone: (values.phone || "").trim(),
+        bio: (values.bio || "").trim(),
       };
 
-      if (formData.password && formData.password.trim().length >= 6) {
-        bodyPayload.password = formData.password.trim();
+      if (values.password && values.password.trim().length >= 6) {
+        bodyPayload.password = values.password.trim();
       }
 
       const res = await fetch(`${API_BASE_URL}/auth/profile`, {
@@ -199,7 +300,7 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                         </div>
         )}
 
-                        <form onSubmit={handleSubmit} className="space-y-5">
+                        <form onSubmit={handleFormSubmit(onSubmitProfile)} noValidate className="space-y-5">
 
                           {/* Avatar Upload Section */}
                             <div className="flex flex-col sm:flex-row items-center gap-6 p-4 bg-[#fcfaf7] border border-stone-200 rounded-2xl">
@@ -210,7 +311,7 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                                     {previewAvatar ? (
                                       <img src={previewAvatar} alt="Profile" className="w-full h-full object-cover" />
                                     ) : (
-                                      <span>{((formData.name || user?.name || "Y").trim().charAt(0) || "Y").toUpperCase()}</span>
+                                      <span>{((watchName || user?.name || "Y").trim().charAt(0) || "Y").toUpperCase()}</span>
                                     )}
                                   </div>
 
@@ -274,13 +375,21 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                                       <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                                       <input
                                         type="text"
-                                        value={formData.name}
-                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                         placeholder="Your Name"
-                                        className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors"
-                                        required
+                                        value={watchName || ""}
+                                        onKeyDown={handleNameKeyDown}
+                                        onChange={handleNameChange}
+                                        className={`w-full bg-[#fcfaf7] border rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors ${
+                                          errors.name ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                                        }`}
                                       />
                                     </div>
+                                    {errors.name && (
+                                      <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1" role="alert">
+                                        <AlertCircle size={12} className="shrink-0" />
+                                        <span>{errors.name.message}</span>
+                                      </p>
+                                    )}
                                   </div>
 
                                   {/* Email (Read only) */}
@@ -304,9 +413,8 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                                       <MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                                       <input
                                         type="text"
-                                        value={formData.city}
-                                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                                         placeholder="e.g. Mumbai, Delhi"
+                                        {...register("city")}
                                         className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors"
                                       />
                                     </div>
@@ -316,15 +424,30 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                                   <div>
                                     <label className="block text-xs font-bold text-stone-700 mb-1.5">Phone Number</label>
                                     <div className="relative">
-                                      <Phone size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                                      <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 z-10 select-none">
+                                        <IndiaFlag className="w-5 h-3.5" />
+                                        <span className="text-xs font-bold text-stone-700 tracking-tight">+91</span>
+                                        <span className="h-4 w-px bg-stone-300 ml-0.5" />
+                                      </div>
                                       <input
-                                        type="text"
-                                        value={formData.phone}
-                                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                        placeholder="e.g. +91 9876543210"
-                                        className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors"
+                                        type="tel"
+                                        inputMode="numeric"
+                                        maxLength={10}
+                                        value={watchPhone || ""}
+                                        onKeyDown={handlePhoneKeyDown}
+                                        onChange={handlePhoneChange}
+                                        placeholder="9876543210"
+                                        className={`w-full bg-[#fcfaf7] border rounded-xl pl-[76px] pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors ${
+                                          errors.phone ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                                        }`}
                                       />
                                     </div>
+                                    {errors.phone && (
+                                      <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1" role="alert">
+                                        <AlertCircle size={12} className="shrink-0" />
+                                        <span>{errors.phone.message}</span>
+                                      </p>
+                                    )}
                                   </div>
 
                                 </div>
@@ -336,12 +459,19 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                                     <FileText size={15} className="absolute left-3.5 top-3 text-stone-400" />
                                     <textarea
                                       rows={2}
-                                      value={formData.bio}
-                                      onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
                                       placeholder="Share your resin art journey, business goals, or artistic specialty..."
-                                      className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors resize-none"
+                                      {...register("bio")}
+                                      className={`w-full bg-[#fcfaf7] border rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors resize-none ${
+                                        errors.bio ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                                      }`}
                                     />
                                   </div>
+                                  {errors.bio && (
+                                    <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1" role="alert">
+                                      <AlertCircle size={12} className="shrink-0" />
+                                      <span>{errors.bio.message}</span>
+                                    </p>
+                                  )}
                                 </div>
 
                                 {/* Change Password (Optional) */}
@@ -353,12 +483,19 @@ export const ProfileUpdateModal = ({ isOpen, onClose, onSuccess, onLogout }: Pro
                                       <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                                       <input
                                         type="password"
-                                        value={formData.password}
-                                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                                         placeholder="New password (min 6 chars)"
-                                        className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors"
+                                        {...register("password")}
+                                        className={`w-full bg-[#fcfaf7] border rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-stone-900 font-medium focus:outline-none focus:border-[#c4431d] transition-colors ${
+                                          errors.password ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                                        }`}
                                       />
                                     </div>
+                                    {errors.password && (
+                                      <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1" role="alert">
+                                        <AlertCircle size={12} className="shrink-0" />
+                                        <span>{errors.password.message}</span>
+                                      </p>
+                                    )}
                                 </div>
 
                                 {/* Footer Actions */}
