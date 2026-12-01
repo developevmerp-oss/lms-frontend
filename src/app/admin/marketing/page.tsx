@@ -248,7 +248,7 @@ export default function AdminMarketingPage() {
         setSocialLink("");
         fetchSocialData();
       } else {
-        setSocialPublishError(data.message || "Failed to publish post.");
+        setSocialPublishError(data.message || data.error || "Failed to publish post.");
       }
     } catch (err: any) {
       setSocialPublishError(err?.message || "Network error while publishing post.");
