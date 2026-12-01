@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 
 import { StudentNav, getLevelCode } from "@/components/layout/StudentNav";
+import { GeneralStudentDashboard } from "@/components/dashboard/GeneralStudentDashboard";
+import { DashboardHighlightsSlider } from "@/components/dashboard/DashboardHighlightsSlider";
 import { WelcomeHeader } from "@/components/dashboard/WelcomeHeader";
 import { LearningProgress } from "@/components/dashboard/LearningProgress";
 import { SkillMastery } from "@/components/dashboard/SkillMastery";
@@ -209,69 +211,17 @@ export default function StudentDashboard() {
         {isLoading ? (
           <DashboardSkeleton />
         ) : isGeneral ? (
-          <div className="py-12 px-4 max-w-3xl mx-auto text-center space-y-8 animate-in fade-in zoom-in-95 duration-300">
-            <div className="w-20 h-20 rounded-3xl bg-[#fde5d6] border-2 border-[#f5ded0] flex items-center justify-center text-[#942008] mx-auto shadow-xl">
-              <Lock size={40} />
-            </div>
-
-            <div className="space-y-1">
-              {/*
-              <div className="flex items-center justify-center gap-1.5 text-xs text-stone-500 mb-1 font-medium">
-                <span>Student Hub</span>
-                <span className="text-stone-300">/</span>
-                <span className="text-stone-700 font-medium">Level 0 Fast Track Required</span>
-              </div>
-              */}
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-stone-900 tracking-tight">
-                Dashboard Locked for General Members
-              </h1>
-              <p className="text-stone-500 text-xs sm:text-sm mt-0.5 leading-relaxed max-w-xl mx-auto">
-                You are currently registered as a <strong className="text-stone-900">General Member</strong>. Your personal dashboard, 6-step daily habits routine, progress tracking, and gamified rewards unlock when you enroll in <strong className="text-[#c4431d]">Fast Track (Level 0)</strong> or higher!
-              </p>
-            </div>
-
-            {/* Value Preview Box */}
-            <div className="bg-white/95 border border-[#ecdccb] rounded-3xl p-6 md:p-8 text-left space-y-4 shadow-[0_10px_30px_-12px_rgba(90,55,20,0.08)]">
-              <h3 className="text-sm font-black uppercase tracking-wider text-[#942008]">
-                What Unlocks with Fast Track (Level 0):
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-stone-700">
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#faf8f5] border border-stone-200">
-                  <span className="text-emerald-400 font-bold">✓</span> 4 Essential Video Masterclasses
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#faf8f5] border border-stone-200">
-                  <span className="text-emerald-400 font-bold">✓</span> Daily Routine &amp; Habit Checklist
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#faf8f5] border border-stone-200">
-                  <span className="text-emerald-400 font-bold">✓</span> XP Points &amp; Badge Milestones
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#faf8f5] border border-stone-200">
-                  <span className="text-emerald-400 font-bold">✓</span> Full Student Overview Analytics
-                </div>
-              </div>
-            </div>
-
-            {/* CTA Buttons */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <button
-                onClick={() => {
-                  setUpgradeTierCode("L0");
-                  setShowUpgradeModal(true);
-                }}
-                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-black rounded-2xl text-base shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-2 hover:scale-105 transition-all cursor-pointer"
-              >
-                <Zap size={18} />
-                Unlock {l0Pricing.name} ({l0Pricing.hasOffer ? `Offer: ${l0Pricing.finalPrice}` : l0Pricing.finalPrice})
-              </button>
-              <Link
-                href="/student/feed"
-                className="w-full sm:w-auto px-6 py-4 bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 hover:text-stone-900 font-bold rounded-2xl text-base transition-all flex items-center justify-center gap-2"
-              >
-                <Sparkles size={16} className="text-[#c4431d]" />
-                Go to Community Feed
-              </Link>
-            </div>
-          </div>
+          <GeneralStudentDashboard
+            studentName={user?.name || "Student"}
+            stats={stats}
+            liveTiers={liveTiers}
+            campaignOffers={campaignOffers}
+            token={token}
+            onSelectTier={(tierCode) => {
+              setUpgradeTierCode(tierCode);
+              setShowUpgradeModal(true);
+            }}
+          />
         ) : (
           <>
             {/* Active Installment Reminders Banner */}
@@ -375,6 +325,13 @@ export default function StudentDashboard() {
               salesRecords={stats.salesRecords}
               notifications={stats.notifications}
               onOpenProfile={() => setIsProfileModalOpen(true)}
+            />
+
+            <DashboardHighlightsSlider
+              token={token}
+              campaignOffers={campaignOffers}
+              liveTiers={liveTiers}
+              studentLevelCode={studentLevelCode}
             />
 
             {/* Row 2: 2 Cards (6-Point Skill Mastery, Daily Habit Streak) - Learning Progress removed per user request */}

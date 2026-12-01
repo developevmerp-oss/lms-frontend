@@ -49,6 +49,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const res = await fetch(`${API_BASE_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${currentToken}` }
       });
+      if (res.status === 401 || res.status === 404) {
+        logout();
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         const freshUser = data?.user || data;
@@ -77,7 +81,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       fetch(`${API_BASE_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${storedToken}` }
       })
-        .then(res => res.ok ? res.json() : null)
+        .then(res => {
+          if (res.status === 401 || res.status === 404) {
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+            setToken(null);
+            setUser(null);
+            router.push("/login");
+            return null;
+          }
+          return res.ok ? res.json() : null;
+        })
         .then(data => {
           if (data) {
             const freshUser = data.user || data;
@@ -100,7 +114,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } else if (newUser.role === "admin") {
       router.push("/admin/dashboard");
     } else {
-      router.push("/student/feed");
+      router.push("/student/dashboard");
     }
   };
 

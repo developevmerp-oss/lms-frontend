@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE_URL, getImageUrl } from "@/config/api";
-import { getLevelCode } from "@/components/layout/StudentNav";
+import { getLevelCode, getLevelRank } from "@/components/layout/StudentNav";
 import { TierPurchaseModal } from "@/components/membership/TierPurchaseModal";
 
 const DEFAULT_REWARD_IMAGES = [
@@ -146,7 +146,7 @@ export default function StudentRewards() {
 
   const studentLevelCode = getLevelCode(effectiveLevel, stats.points || 0);
   const isGeneral = studentLevelCode === "GENERAL";
-  const isL3 = studentLevelCode === "L3" || studentLevelCode === "L3+";
+  const isL3 = getLevelRank(studentLevelCode) >= 3;
 
   const getLevelName = () => {
     if (isGeneral) return "General Member";

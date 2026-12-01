@@ -3,10 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { AdminNav } from "@/components/layout/AdminNav";
-import { IndianRupee, Trash2, TrendingUp, BarChart2, Info, ShieldCheck, Loader2 } from "lucide-react";
+import { IndianRupee, Trash2, TrendingUp, BarChart2, Info, ShieldCheck, Loader2, CheckCircle2, XCircle, X } from "lucide-react";
 
 import { AdminTableSkeleton } from "@/components/ui/SkeletonLoader";
-import { API_BASE_URL } from "@/config/api";
+import { API_BASE_URL, getImageUrl } from "@/config/api";
 
 export default function AdminSalesRecords() {
   const { token, user, logout } = useAuth();
@@ -14,22 +14,29 @@ export default function AdminSalesRecords() {
   const [allSales, setAllSales] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedStudentId, setSelectedStudentId] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "rejected" | "approved">("all");
   const [successMsg, setSuccessMsg] = useState("");
   const [deletingSaleId, setDeletingSaleId] = useState<string | null>(null);
+  const [processingSaleId, setProcessingSaleId] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
 
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const API = API_BASE_URL;
 
   const fetchData = async () => {
     try {
-      const res = await fetch(`${API}/admin/students`, { headers });
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setStudents(data);
-        const sales = data.flatMap((s: any) =>
-          (s.salesRecords || []).map((r: any) => ({ ...r, studentName: s.name, studentId: s.id }))
-        ).sort((a: any, b: any) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
-        setAllSales(sales);
+      const [salesRes, studentsRes] = await Promise.all([
+        fetch(`${API}/admin/sales`, { headers }),
+        fetch(`${API}/admin/students/summary`, { headers }),
+      ]);
+      const salesData = await salesRes.json();
+      const studentsData = await studentsRes.json();
+
+      if (Array.isArray(studentsData)) {
+        setStudents(studentsData);
+      }
+      if (Array.isArray(salesData)) {
+        setAllSales(salesData);
       }
     } catch (err) { console.error(err); }
     setIsLoading(false);
@@ -55,10 +62,57 @@ export default function AdminSalesRecords() {
     }
   };
 
-  const displayedSales = allSales.filter(s => selectedStudentId === "all" || s.studentId === selectedStudentId);
-  const totalRevenue = displayedSales.reduce((sum, s) => sum + (s.amount || 0), 0);
-  const totalAll = allSales.reduce((sum, s) => sum + (s.amount || 0), 0);
-  const avgSale = displayedSales.length > 0 ? totalRevenue / displayedSales.length : 0;
+  const approveSale = async (recordId: string) => {
+    setProcessingSaleId(recordId);
+    try {
+      const res = await fetch(`${API}/admin/sales/${recordId}/approve`, { method: 'PUT', headers });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        await fetchData();
+        showSuccess(data?.message || "Sale approved and +100 XP awarded!");
+      }
+    } catch (_) {
+    } finally {
+      setProcessingSaleId(null);
+    }
+  };
+
+  const rejectSale = async (recordId: string) => {
+    setProcessingSaleId(recordId);
+    try {
+      const res = await fetch(`${API}/admin/sales/${recordId}/reject`, { method: 'PUT', headers });
+      if (res.ok) {
+        await fetchData();
+        showSuccess("Sales record rejected.");
+      }
+    } catch (_) {
+    } finally {
+      setProcessingSaleId(null);
+    }
+  };
+
+  const isApprovedSale = (s: any) => s.status !== "pending" && s.status !== "rejected";
+  const sortedSales = [...allSales].sort((a, b) => {
+    const aPending = a.status === "pending" ? 0 : 1;
+    const bPending = b.status === "pending" ? 0 : 1;
+    if (aPending !== bPending) return aPending - bPending;
+    return (
+      new Date(b.createdAt || b.date || 0).getTime() -
+      new Date(a.createdAt || a.date || 0).getTime()
+    );
+  });
+  const displayedSales = sortedSales.filter((s) => {
+    const matchesStudent = selectedStudentId === "all" || s.studentId === selectedStudentId;
+    const normalizedStatus =
+      s.status === "pending" ? "pending" : s.status === "rejected" ? "rejected" : "approved";
+    const matchesStatus = statusFilter === "all" || normalizedStatus === statusFilter;
+    return matchesStudent && matchesStatus;
+  });
+  const approvedDisplayedSales = displayedSales.filter(isApprovedSale);
+  const approvedAllSales = allSales.filter(isApprovedSale);
+  const totalRevenue = approvedDisplayedSales.reduce((sum, s) => sum + (s.amount || 0), 0);
+  const totalAll = approvedAllSales.reduce((sum, s) => sum + (s.amount || 0), 0);
+  const avgSale = approvedDisplayedSales.length > 0 ? totalRevenue / approvedDisplayedSales.length : 0;
 
   return (
     <div
@@ -106,46 +160,127 @@ export default function AdminSalesRecords() {
           ))}
         </div>
 
-        {/* Filter */}
-        <div className="flex items-center gap-3 mb-4">
-          <span className="text-stone-600 text-sm font-bold">Filter by student:</span>
-          <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)}
-            className="bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-2 text-stone-900 text-sm outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors">
-            <option value="all">All Students ({allSales.length} total entries)</option>
-            {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+        {/* Filters */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <span className="text-stone-600 text-sm font-bold">Filter by student:</span>
+            <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)}
+              className="bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-2 text-stone-900 text-sm outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors">
+              <option value="all">All Students ({allSales.length} total entries)</option>
+              {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(
+              [
+                { key: "all", label: "All" },
+                { key: "pending", label: "Pending" },
+                { key: "rejected", label: "Rejected" },
+                { key: "approved", label: "Approved" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  statusFilter === tab.key
+                    ? "bg-[#c4431d] text-white shadow-xs"
+                    : "bg-white border border-stone-200 hover:bg-stone-50 text-stone-600"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Sales Table */}
         <div className="bg-white/95 border border-[#ecdccb] rounded-3xl overflow-hidden shadow-[0_10px_30px_-12px_rgba(90,55,20,0.08)]">
           <div className="grid grid-cols-12 gap-4 px-6 py-3 bg-[#fcfaf7] border-b border-stone-200 text-xs font-bold text-stone-600 uppercase tracking-wider">
-            <div className="col-span-4">Product / Commission</div>
-            <div className="col-span-3">Student</div>
+            <div className="col-span-3">Product / Commission</div>
+            <div className="col-span-2">Student</div>
             <div className="col-span-2 text-right">Amount</div>
             <div className="col-span-2">Date</div>
-            <div className="col-span-1 text-right">Action</div>
+            <div className="col-span-1">Status</div>
+            <div className="col-span-2 text-right">Actions</div>
           </div>
 
           {isLoading ? (
-            <AdminTableSkeleton rows={5} cols={5} />
+            <AdminTableSkeleton rows={5} cols={6} />
           ) : displayedSales.length === 0 ? (
             <div className="p-12 text-center text-stone-400 font-medium">No sales records found.</div>
           ) : (
             <div className="divide-y divide-stone-100">
               {displayedSales.map(s => (
                 <div key={s.id} className="grid grid-cols-12 gap-4 px-6 py-4 items-center hover:bg-[#fff5ee]/60 transition-colors">
-                  <div className="col-span-4 font-semibold text-stone-900">{s.productName}</div>
-                  <div className="col-span-3 flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#942008] via-[#c4431d] to-[#ea580c] flex items-center justify-center text-xs font-bold text-white shadow-xs">
+                  <div className="col-span-3 font-semibold text-stone-900 flex items-center gap-3 min-w-0">
+                    {s.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImage({ url: getImageUrl(s.imageUrl), title: s.productName })}
+                        className="shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+                        title="Click to preview product image"
+                      >
+                        <img
+                          src={getImageUrl(s.imageUrl)}
+                          alt={s.productName}
+                          className="w-10 h-10 rounded-xl object-cover border border-stone-200"
+                        />
+                      </button>
+                    )}
+                    <span className="truncate">{s.productName}</span>
+                  </div>
+                  <div className="col-span-2 flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#942008] via-[#c4431d] to-[#ea580c] flex items-center justify-center text-xs font-bold text-white shadow-xs shrink-0">
                       {s.studentName?.charAt(0).toUpperCase()}
                     </div>
-                    <span className="text-stone-700 text-sm font-semibold">{s.studentName}</span>
+                    <span className="text-stone-700 text-sm font-semibold truncate">{s.studentName}</span>
                   </div>
                   <div className="col-span-2 text-right font-black text-green-400">₹{(s.amount || 0).toLocaleString('en-IN')}</div>
                   <div className="col-span-2 text-stone-500 text-sm">
                     {s.date ? new Date(s.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
                   </div>
-                  <div className="col-span-1 flex justify-end">
+                  <div className="col-span-1">
+                    {s.status === 'rejected' ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200">
+                        Rejected
+                      </span>
+                    ) : s.status === 'pending' ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        Pending
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Approved
+                      </span>
+                    )}
+                  </div>
+                  <div className="col-span-2 flex items-center justify-end gap-1.5">
+                    {s.status === 'pending' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => approveSale(s.id)}
+                          disabled={processingSaleId === s.id}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          title="Approve & Award +100 XP"
+                        >
+                          {processingSaleId === s.id ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                          <span>Approve</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => rejectSale(s.id)}
+                          disabled={processingSaleId === s.id}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          title="Reject Sale"
+                        >
+                          <XCircle size={13} />
+                        </button>
+                      </>
+                    )}
                     <button
                       onClick={() => deleteSale(s.id)}
                       disabled={deletingSaleId === s.id}
@@ -172,6 +307,27 @@ export default function AdminSalesRecords() {
           )}
         </div>
       </main>
+
+      {/* Product Image Preview Modal */}
+      {previewImage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-5 shadow-2xl border border-stone-200">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-stone-100">
+              <h3 className="text-base font-black text-stone-900 truncate">{previewImage.title}</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="p-1.5 hover:bg-stone-100 rounded-full text-stone-500 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="rounded-2xl overflow-hidden border border-stone-200 bg-stone-50 flex items-center justify-center">
+              <img src={previewImage.url} alt={previewImage.title} className="w-full h-auto max-h-[70vh] object-contain" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -6,15 +6,52 @@ import Link from "next/link";
 import { CardGridSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL, getImageUrl } from "@/config/api";
 import { StudentNav } from "@/components/layout/StudentNav";
+import { Download, ExternalLink, Loader2, X } from "lucide-react";
 
 export default function StudentCertificates() {
   const { token, user, logout } = useAuth();
   const [certificates, setCertificates] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [previewCert, setPreviewCert] = useState<{ url: string; title: string; id: string } | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const cleanCourseTitle = (rawTitle?: string): string => {
     if (!rawTitle) return "";
     return rawTitle.replace(/^\s*\d+[\.\:\-\)\s]+\s*/, "").replace(/ Completion Certificate$/i, "").trim();
+  };
+
+  const handleDownloadCertificate = async (rawUrl: string, title: string, certId: string) => {
+    const url = getImageUrl(rawUrl);
+    if (!url) return;
+    setDownloadingId(certId);
+    const safeName = `${(user?.name || "Student").trim()}_${title || "Certificate"}_Certificate`
+      .replace(/[^a-zA-Z0-9_\-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Failed to fetch certificate");
+      const blob = await response.blob();
+      const ext = blob.type.includes("pdf") ? "pdf" : "png";
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = `${safeName}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${safeName}.png`;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   useEffect(() => {
@@ -88,20 +125,93 @@ export default function StudentCertificates() {
                     Awarded on {new Date(cert.createdAt).toLocaleDateString()}
                   </div>
                   
-                  <a 
-                    href={getImageUrl(cert.pdfUrl || cert.certificateUrl)} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="inline-block px-6 py-3 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold rounded-full transition-opacity shadow-md"
-                  >
-                    View / Download Certificate
-                  </a>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewCert({
+                          url: getImageUrl(cert.pdfUrl || cert.certificateUrl),
+                          title: cleanCourseTitle(cert.course?.title || cert.title || "Certificate"),
+                          id: cert.id,
+                        })
+                      }
+                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#fff5ee] text-[#942008] border border-[#f5ded0] hover:bg-[#fde5d6] font-bold rounded-full transition-colors shadow-xs cursor-pointer text-sm"
+                    >
+                      <ExternalLink size={15} /> View Certificate
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloadingId === cert.id}
+                      onClick={() =>
+                        handleDownloadCertificate(
+                          cert.pdfUrl || cert.certificateUrl,
+                          cleanCourseTitle(cert.course?.title || cert.title || "Certificate"),
+                          cert.id
+                        )
+                      }
+                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 disabled:opacity-60 text-white font-bold rounded-full transition-opacity shadow-md cursor-pointer text-sm"
+                    >
+                      {downloadingId === cert.id ? (
+                        <Loader2 size={15} className="animate-spin" />
+                      ) : (
+                        <Download size={15} />
+                      )}
+                      <span>{downloadingId === cert.id ? "Downloading..." : "Download"}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
           )}
       </main>
+
+      {/* Certificate Preview Modal */}
+      {previewCert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl relative border border-stone-200">
+            <div className="flex items-center justify-between pb-4 border-b border-stone-100 mb-4">
+              <div>
+                <h3 className="text-lg font-black text-stone-900">{previewCert.title}</h3>
+                <p className="text-xs text-stone-500 font-medium">
+                  Awarded to {user?.name || "Student"}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingId === previewCert.id}
+                  onClick={() =>
+                    handleDownloadCertificate(previewCert.url, previewCert.title, previewCert.id)
+                  }
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#fff5ee] text-[#942008] border border-[#f5ded0] rounded-xl text-xs font-bold hover:bg-[#fde5d6] transition-colors cursor-pointer shadow-2xs disabled:opacity-60"
+                >
+                  {downloadingId === previewCert.id ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  <span>{downloadingId === previewCert.id ? "Downloading..." : "Download Certificate"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewCert(null)}
+                  className="p-2 hover:bg-stone-100 rounded-full text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-stone-200 bg-stone-900 flex items-center justify-center shadow-inner">
+              <img
+                src={previewCert.url}
+                alt={previewCert.title}
+                className="w-full h-auto max-h-[70vh] object-contain rounded-2xl"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -273,7 +273,15 @@ export default function StudentAssistantPage() {
   const enrolledCourses = contextData?.enrolledCourses || [];
 
   return (
-    <div className="min-h-screen bg-[#fbf8f4] flex flex-col font-sans selection:bg-[#c4431d] selection:text-white">
+    <div
+      className="min-h-screen bg-[#faf8f5] text-stone-900 transition-colors lg:pl-64 flex flex-col font-sans selection:bg-[#c4431d] selection:text-white"
+      style={{
+        backgroundColor: "#faf8f5",
+        backgroundImage: "radial-gradient(circle, #e2ded4 1.5px, transparent 1.5px)",
+        backgroundSize: "24px 24px",
+        backgroundAttachment: "fixed",
+      }}
+    >
       {/* Student Navigation Bar */}
       <StudentNav
         user={user}
@@ -282,7 +290,7 @@ export default function StudentAssistantPage() {
         logout={logout}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col gap-4">
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-4">
         {/* 1. TOP STUDENT STATUS & COACHING RIBBON */}
         <section className="bg-white border border-[#ecdccb] rounded-3xl p-4 sm:p-5 shadow-[0_4px_20px_-8px_rgba(90,55,20,0.06)] shrink-0">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-stone-100">
@@ -382,15 +390,15 @@ export default function StudentAssistantPage() {
 
           {/* Enrolled Course Focus Selector Bar */}
           <div className="mt-4 pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto min-w-0">
+              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
                 <Compass size={14} className="text-[#c4431d]" />
                 Course Context:
               </span>
               <select
                 value={selectedCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
-                className="bg-[#fbf8f4] border border-[#ecdccb] rounded-xl px-3 py-1.5 text-xs font-semibold text-stone-800 focus:outline-hidden focus:border-[#c4431d] cursor-pointer"
+                className="w-full sm:w-auto max-w-full bg-[#fbf8f4] border border-[#ecdccb] rounded-xl px-3 py-1.5 text-xs font-semibold text-stone-800 focus:outline-hidden focus:border-[#c4431d] cursor-pointer"
               >
                 <option value="all">✨ All My Enrolled Courses &amp; General Resin Art</option>
                 {enrolledCourses.map((c) => (
@@ -408,7 +416,7 @@ export default function StudentAssistantPage() {
         </section>
 
         {/* 2. CHAT STREAM CONTAINER */}
-        <section className="bg-white border border-[#ecdccb] rounded-3xl shadow-[0_4px_24px_-8px_rgba(90,55,20,0.06)] flex-1 flex flex-col overflow-hidden min-h-[520px]">
+        <section className="bg-white border border-[#ecdccb] rounded-3xl shadow-[0_4px_24px_-8px_rgba(90,55,20,0.06)] flex-1 flex flex-col overflow-hidden min-h-[420px] sm:min-h-[520px]">
           {/* Messages Scroll Area */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar">
             {/* Initial Welcome Screen if no messages */}
