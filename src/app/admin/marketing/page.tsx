@@ -192,9 +192,9 @@ export default function AdminMarketingPage() {
     setSocialLoading(true);
     try {
       const [pagesRes, insightsRes, postsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/meta-social/pages`, { headers }),
-        fetch(`${API_BASE_URL}/meta-social/insights`, { headers }),
-        fetch(`${API_BASE_URL}/meta-social/posts?limit=12`, { headers }),
+        fetch(`${API_BASE_URL}/meta-social/pages`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/meta-social/insights`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/meta-social/posts?limit=24`, { headers, cache: "no-store" }),
       ]);
       const pagesJson = await pagesRes.json();
       const insightsJson = await insightsRes.json();
@@ -242,11 +242,39 @@ export default function AdminMarketingPage() {
       });
       const data = await res.json();
       if (data.success) {
+        const publishedText = socialMessage.trim();
+        const publishedImg = socialImageUrl.trim();
+        const platform = socialTargetPlatform === "INSTAGRAM_BUSINESS" ? "instagram" : "facebook";
         setSocialPublishSuccess(data.message || "Post published successfully!");
         setSocialMessage("");
         setSocialImageUrl("");
         setSocialLink("");
-        fetchSocialData();
+        if (data.postId) {
+          setSocialPosts((prev) => [
+            {
+              id: data.postId,
+              platform,
+              message: publishedText,
+              imageUrl: publishedImg || null,
+              permalink: data.permalink || null,
+              createdAt: new Date().toISOString(),
+              likesCount: 0,
+              commentsCount: 0,
+              sharesCount: 0,
+              mediaType: publishedImg ? "IMAGE" : "TEXT",
+            },
+            ...prev.filter((p) => p.id !== data.postId),
+          ]);
+          setSocialFeedMeta((prev) => ({
+            ...prev,
+            facebookCount: platform === "facebook" ? prev.facebookCount + 1 : prev.facebookCount,
+            instagramCount: platform === "instagram" ? prev.instagramCount + 1 : prev.instagramCount,
+          }));
+        }
+        // Meta Graph API takes a few seconds to index freshly published media on /{id}/media
+        setTimeout(() => {
+          fetchSocialData();
+        }, 4000);
       } else {
         setSocialPublishError(data.message || data.error || "Failed to publish post.");
       }
