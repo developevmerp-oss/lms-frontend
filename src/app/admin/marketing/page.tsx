@@ -749,25 +749,34 @@ export default function AdminMarketingPage() {
                     <span>Audience & Engagement Insights</span>
                   </h3>
 
-                  {socialInsights?.data ? (
+                  {socialInsights?.page || socialInsights?.instagram ? (
                     <div className="space-y-4">
-                      {socialInsights.data.page && (
+                      {socialInsights.page && (
                         <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
                           <div className="text-xs text-stone-500">Facebook Page Audience</div>
                           <div className="text-lg font-bold text-stone-900 mt-1">
-                            {socialInsights.data.page.followers || socialInsights.data.page.fans || "Active"}
+                            {(
+                              socialInsights.page.followers ??
+                              socialInsights.page.followers_count ??
+                              socialInsights.page.fans ??
+                              socialInsights.page.fan_count
+                            )?.toLocaleString?.() || "Active"}
                           </div>
                           <div className="text-xs text-stone-400">Total Followers</div>
                         </div>
                       )}
-                      {socialInsights.data.instagram && (
+                      {socialInsights.instagram && (
                         <div className="p-3 bg-pink-50 rounded-xl border border-pink-200">
                           <div className="text-xs text-pink-700 font-semibold">Instagram Followers</div>
                           <div className="text-lg font-bold text-pink-900 mt-1">
-                            {socialInsights.data.instagram.followers || 0}
+                            {(
+                              socialInsights.instagram.followers ??
+                              socialInsights.instagram.followers_count ??
+                              0
+                            ).toLocaleString()}
                           </div>
                           <div className="text-xs text-pink-600 mt-0.5">
-                            {socialInsights.data.instagram.mediaCount || 0} media posts published
+                            {socialInsights.instagram.mediaCount ?? socialInsights.instagram.media_count ?? 0} media posts published
                           </div>
                         </div>
                       )}
