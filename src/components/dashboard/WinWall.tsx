@@ -1046,6 +1046,7 @@ export const WinWall = ({
                       )}
                     </label>
 
+                    {/*
                     <input
                       type="text"
                       placeholder="Or paste external file / image URL..."
@@ -1053,6 +1054,7 @@ export const WinWall = ({
                       onChange={(e) => setWinForm({ ...winForm, imageUrl: e.target.value })}
                       className="flex h-9 sm:h-11 lg:h-9 w-full rounded-xl border border-stone-200 bg-[#faf8f5] px-3 text-xs sm:text-lg lg:text-sm text-stone-900 placeholder-slate-500 focus:border-[#c4431d] focus:outline-none"
                     />
+                    */}
                   </div>
 
                   {/* Preview — shows after file is uploaded to server or URL is typed */}
@@ -1243,6 +1245,7 @@ export const WinWall = ({
                     )}
                   </label>
 
+                  {/*
                   <input
                     type="text"
                     placeholder="Or paste external file / image URL..."
@@ -1250,6 +1253,7 @@ export const WinWall = ({
                     onChange={(e) => setEditForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
                     className="flex h-9 sm:h-11 lg:h-9 w-full rounded-xl border border-stone-200 bg-[#faf8f5] px-3 text-xs sm:text-lg lg:text-sm text-stone-900 placeholder-slate-500 focus:border-[#c4431d] focus:outline-none"
                   />
+                  */}
                 </div>
 
                 {/* Preview — shows current media or newly uploaded media */}

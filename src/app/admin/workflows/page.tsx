@@ -161,20 +161,28 @@ export default function AdminWorkflowsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div
+      className="min-h-screen bg-[#faf8f5] text-stone-900 transition-colors lg:pl-64"
+      style={{
+        backgroundColor: "#faf8f5",
+        backgroundImage: "radial-gradient(circle, #e2ded4 1.5px, transparent 1.5px)",
+        backgroundSize: "24px 24px",
+        backgroundAttachment: "fixed",
+      }}
+    >
       <AdminNav user={user} logout={logout} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6">
         {/* Header Ribbon */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl border border-stone-200 shadow-sm">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="p-2 bg-[#c4431d]/10 text-[#c4431d] rounded-xl">
-                <Zap size={24} />
+              <span className="p-2 bg-[#c4431d]/10 text-[#c4431d] rounded-xl shrink-0">
+                <Zap size={22} />
               </span>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Automation Workflows Engine</h2>
+              <h2 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight">Automation Workflows Engine</h2>
             </div>
-            <p className="text-stone-500 text-sm mt-1">
+            <p className="text-stone-500 text-xs sm:text-sm mt-1">
               Trigger instant WhatsApp messages, CRM assignments, and follow-ups on student lifecycle events.
             </p>
           </div>

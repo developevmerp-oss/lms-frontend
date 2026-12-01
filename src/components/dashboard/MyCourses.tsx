@@ -6,10 +6,12 @@ import { motion } from 'framer-motion';
 import { BookOpen, Play, Lock, ArrowRight, Check } from 'lucide-react';
 import Link from 'next/link';
 import { getImageUrl } from '@/config/api';
+import { getLevelRank, getLevelTitle } from '@/components/layout/StudentNav';
 
 interface CourseCardItem {
   id: string;
   levelTag: string;
+  tierName?: string;
   levelColor: string;
   title: string;
   subtitle: string;
@@ -60,7 +62,7 @@ export const MyCourses = ({
     L3: 3,
     'L3+': 4,
   };
-  const studentRankNum = LEVEL_HIERARCHY[normalizedLevel] ?? 0;
+  const studentRankNum = getLevelRank(normalizedLevel);
 
   const isTierEnrolled = (tierCode: string, tierOrder?: number) => {
     if (normalizedLevel === 'GENERAL') return false;
@@ -176,6 +178,7 @@ export const MyCourses = ({
         return {
           id: tier.id || `${code.toLowerCase()}-card`,
           levelTag: code,
+          tierName: title,
           levelColor,
           title,
           subtitle,
@@ -238,9 +241,9 @@ export const MyCourses = ({
                 {/* Top Badges Row */}
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span
-                    className={`text-xs font-extrabold px-2 py-0.5 rounded-md ${course.levelColor}`}
+                    className={`text-xs font-extrabold px-2 py-0.5 rounded-md truncate max-w-[140px] ${course.levelColor}`}
                   >
-                    {course.levelTag}
+                    {course.tierName || getLevelTitle(course.levelTag)}
                   </span>
 
                   {course.isEnrolled ? (

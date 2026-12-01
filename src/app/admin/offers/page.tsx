@@ -20,10 +20,13 @@ import {
   Zap,
   Globe,
   Loader2,
+  Image as ImageIcon,
+  Upload,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { CardGridSkeleton } from "@/components/ui/SkeletonLoader";
-import { API_BASE_URL } from "@/config/api";
+import { API_BASE_URL, getImageUrl } from "@/config/api";
+import { uploadMediaFile, discardUploadedFile } from "@/utils/uploadFile";
 
 export interface LevelOffer {
   id: string;
@@ -35,6 +38,7 @@ export interface LevelOffer {
   endDate?: string | null;
   isActive: boolean;
   bannerText?: string;
+  imageUrl?: string | null;
   createdAt?: string;
 }
 
@@ -59,6 +63,7 @@ export default function AdminOffersPage() {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [deletingOfferId, setDeletingOfferId] = useState<string | null>(null);
   const [editingOffer, setEditingOffer] = useState<LevelOffer | null>(null);
   const [formData, setFormData] = useState({
@@ -70,6 +75,7 @@ export default function AdminOffersPage() {
     endDate: "",
     isActive: true,
     bannerText: "",
+    imageUrl: "",
   });
 
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -127,6 +133,7 @@ export default function AdminOffersPage() {
       endDate: "",
       isActive: true,
       bannerText: "",
+      imageUrl: "",
     });
     setIsModalOpen(true);
   };
@@ -142,8 +149,28 @@ export default function AdminOffersPage() {
       endDate: offer.endDate ? new Date(offer.endDate).toISOString().slice(0, 16) : "",
       isActive: offer.isActive,
       bannerText: offer.bannerText || "",
+      imageUrl: offer.imageUrl || "",
     });
     setIsModalOpen(true);
+  };
+
+  const handleOfferImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showError("Image must be smaller than 10MB.");
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      const { url } = await uploadMediaFile(file, token);
+      setFormData((prev) => ({ ...prev, imageUrl: url }));
+    } catch (err: any) {
+      showError(err?.message || "Failed to upload offer image.");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
   };
 
   const handleSaveOffer = async (e: React.FormEvent) => {
@@ -399,6 +426,16 @@ export default function AdminOffersPage() {
                       {offer.title}
                     </h3>
 
+                    {offer.imageUrl && (
+                      <div className="mb-3 aspect-video w-full rounded-2xl overflow-hidden border border-stone-200 bg-stone-50">
+                        <img
+                          src={getImageUrl(offer.imageUrl)}
+                          alt={offer.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+
                     {/* Discount Value Row */}
                     <div className="py-2.5 border-y border-stone-100 flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-2 text-xs sm:text-sm md:text-base lg:text-sm font-medium text-stone-600">
@@ -557,6 +594,60 @@ export default function AdminOffersPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs sm:text-sm lg:text-xs font-bold text-stone-700 mb-1.5 flex items-center gap-1.5">
+                  <ImageIcon size={13} className="text-[#c4431d]" />
+                  <span>Offer Banner Image (16:9 Ratio)</span>
+                </label>
+
+                {formData.imageUrl ? (
+                  <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-stone-200 bg-[#fcfaf7]">
+                    <img
+                      src={getImageUrl(formData.imageUrl)}
+                      alt="Offer banner preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        discardUploadedFile(formData.imageUrl, token);
+                        setFormData((prev) => ({ ...prev, imageUrl: "" }));
+                      }}
+                      className="absolute right-2.5 top-2.5 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-stone-600 hover:text-stone-900 flex items-center justify-center shadow-sm cursor-pointer"
+                      title="Remove image"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="relative aspect-video w-full rounded-2xl border border-dashed border-stone-300 bg-[#fcfaf7] hover:border-[#c4431d] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors px-4 text-center">
+                    {uploadingImage ? (
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#c4431d]">
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>Uploading 16:9 image...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#942008]">
+                          <Upload size={15} />
+                          <span>Upload 16:9 Offer Image</span>
+                        </div>
+                        <span className="text-[11px] text-stone-400">
+                          Recommended 16:9 (e.g. 1280×720) · PNG, JPG, WEBP up to 10MB
+                        </span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingImage}
+                      onChange={handleOfferImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+
               <div className="flex items-center justify-between p-3 rounded-xl bg-[#fcfaf7] border border-stone-200">
                 <span className="text-xs sm:text-sm lg:text-xs font-bold text-stone-900">Enable Campaign Immediately</span>
                 <label className="relative inline-flex items-center cursor-pointer">
@@ -573,7 +664,7 @@ export default function AdminOffersPage() {
               <div className="flex items-center gap-3 pt-3">
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isSaving || uploadingImage}
                   className="flex-1 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 disabled:opacity-50 text-white font-black text-xs sm:text-sm lg:text-xs h-11 rounded-xl shadow-md shadow-[#c4431d]/25 hover:scale-[1.02] transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   {isSaving && <Loader2 size={14} className="animate-spin" />}

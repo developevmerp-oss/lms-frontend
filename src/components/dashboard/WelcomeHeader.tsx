@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { getLevelTitle } from "@/components/layout/StudentNav";
 import {
   Layers,
   Star,
@@ -170,74 +171,8 @@ export const WelcomeHeader = ({
           */}
         </div>
 
-        {/* Right: Search + Bell + Avatar (Desktop & Tablet) */}
+        {/* Right: Search + Bell + Avatar (Desktop & Tablet) - Searchbar removed per user request */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          {/* Search Bar: Level Membership Card Search */}
-          <div className="relative">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <Search
-                size={15}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onFocus={() => setShowDropdown(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setShowDropdown(true);
-                }}
-                placeholder="Search level membership (L0, L1, L2, L3)..."
-                className="w-52 sm:w-60 md:w-68 lg:w-80 bg-white/95 border border-[#ecdccb] rounded-2xl pl-9 pr-3.5 py-2 text-xs sm:text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#c4431d] shadow-[0_4px_12px_-4px_rgba(90,55,20,0.05)] transition-all"
-              />
-            </form>
-
-            {/* Level Membership Autocomplete Dropdown */}
-            {showDropdown && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setShowDropdown(false)}
-                />
-                <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-[#ecdccb] rounded-2xl shadow-xl z-40 p-2 space-y-1 animate-in fade-in duration-150 max-h-64 overflow-y-auto custom-scrollbar">
-                  <div className="px-2.5 py-1 text-xs font-bold text-stone-400 uppercase tracking-wider">
-                    Membership Level Cards
-                  </div>
-                  {filteredLevels.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-stone-400 text-center">
-                      No matching level found. Try L0, L1, L2, or L3.
-                    </div>
-                  ) : (
-                    filteredLevels.map((lvl) => (
-                      <button
-                        key={lvl.code}
-                        type="button"
-                        onClick={() => navigateToLevel(lvl.code)}
-                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#fff5ee] transition-colors flex items-center justify-between group cursor-pointer"
-                      >
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-1.5 py-0.5 rounded-md text-xs font-black bg-[#fde5d6] text-[#942008] border border-[#f5ded0]">
-                              {lvl.tag}
-                            </span>
-                            <span className="text-xs font-bold text-stone-800 group-hover:text-[#c4431d] transition-colors">
-                              {lvl.name}
-                            </span>
-                          </div>
-                          <p className="text-xs text-stone-400 mt-0.5 pl-6">
-                            {lvl.sub}
-                          </p>
-                        </div>
-                        <span className="text-xs font-bold text-[#c4431d] opacity-0 group-hover:opacity-100 transition-opacity">
-                          Go to Course →
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </>
-            )}
-          </div>
 
           {/*
           // Notifications Bell & Profile Avatar commented out from dashboard page per user request (already available in top bar)
@@ -287,7 +222,7 @@ export const WelcomeHeader = ({
           <div className="min-w-0">
             <p className="text-xs text-stone-500 font-medium">Current Level</p>
             <p className="text-base sm:text-lg font-black text-stone-900 tracking-tight truncate mt-0.5">
-              {levelCode}
+              {currentTier?.name || getLevelTitle(levelCode)}
             </p>
           </div>
         </motion.div>

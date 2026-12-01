@@ -1261,6 +1261,7 @@ export default function AdminDashboard() {
                     )}
                   </label>
 
+                  {/*
                   <input
                     type="text"
                     placeholder="Or paste external file / image URL..."
@@ -1268,6 +1269,7 @@ export default function AdminDashboard() {
                     onChange={e => setWinImage(e.target.value)}
                     className="w-full bg-[#fcfaf7] border border-stone-300 text-stone-900 placeholder:text-stone-400 rounded-xl p-2 text-xs focus:outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 mt-1 transition-colors"
                   />
+                  */}
 
                   {winImage && (
                     <div className="mt-2 p-2 rounded-xl bg-stone-50 border border-stone-200 relative">

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { StudentNav, getLevelCode } from "@/components/layout/StudentNav";
+import { StudentNav, getLevelCode, getLevelRank } from "@/components/layout/StudentNav";
 import {
   BookOpen,
   PlayCircle,
@@ -400,7 +400,7 @@ export default function StudentCourses() {
 
   const effectiveLevelName = user?.membershipLevel || user?.level || stats.membershipLevel || stats.rank || user?.rank || "";
   const studentLevelCode = getLevelCode(effectiveLevelName, stats.points || 0);
-  const studentRankNum = LEVEL_HIERARCHY[studentLevelCode] ?? 0;
+  const studentRankNum = getLevelRank(studentLevelCode);
 
   // Unlocking checks
   const isLevelUnlocked = (lvlCode: string) => {
@@ -462,68 +462,127 @@ export default function StudentCourses() {
   };
 
   const hasHandledLevelActionRef = useRef(false);
+  const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
 
-  // Smoothly scroll to level card & open modal if redirected with ?level=... or ?search=...
-  useEffect(() => {
-    if (typeof window !== "undefined" && !hasHandledLevelActionRef.current) {
-      const params = new URLSearchParams(window.location.search);
-      const lvlParam =
-        params.get("level") ||
-        params.get("tier") ||
-        params.get("search") ||
-        params.get("q");
-      const action = params.get("action");
+  // Smoothly scroll to level card / standalone card, open membership modal, and highlight searched course
+  const runCourseSearchNavigation = (searchStr: string) => {
+    if (!searchStr) return;
+    const params = new URLSearchParams(searchStr);
+    const lvlParam =
+      params.get("level") ||
+      params.get("tier") ||
+      params.get("search") ||
+      params.get("q");
+    const courseIdParam = params.get("courseId");
+    const action = params.get("action");
 
-      if (lvlParam) {
-        const clean = lvlParam.trim().toUpperCase();
-        let matchedLvl = "";
-        if (clean.includes("L0") || clean.includes("FAST") || clean.includes("FUNDAMENTAL")) matchedLvl = "L0";
-        else if (clean.includes("L1") || clean.includes("EXPLORE") || clean.includes("SILVER")) matchedLvl = "L1";
-        else if (clean.includes("L2") || clean.includes("MASTER") || clean.includes("GOLD")) matchedLvl = "L2";
-        else if (clean.includes("L3") || clean.includes("DIAMOND") || clean.includes("RENAISSANCE") || clean.includes("MASTERS")) matchedLvl = "L3";
+    if (lvlParam) {
+      const clean = lvlParam.trim().toUpperCase();
+      let matchedLvl = "";
+      if (clean.includes("L3+")) matchedLvl = "L3+";
+      else if (clean.includes("L0") || clean.includes("FAST") || clean.includes("FUNDAMENTAL")) matchedLvl = "L0";
+      else if (clean.includes("L1") || clean.includes("EXPLORE") || clean.includes("SILVER")) matchedLvl = "L1";
+      else if (clean.includes("L2") || clean.includes("MASTER") || clean.includes("GOLD")) matchedLvl = "L2";
+      else if (clean.includes("L3") || clean.includes("DIAMOND") || clean.includes("RENAISSANCE") || clean.includes("MASTERS")) matchedLvl = "L3";
 
-        if (matchedLvl) {
-          hasHandledLevelActionRef.current = true;
-          // Step 1: Staged smooth scroll after page render
-          setTimeout(() => {
-            const cardEl = document.getElementById(`level-card-${matchedLvl}`);
-            if (cardEl) {
-              cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              // Step 2: Smooth highlight and gentle scale transition
-              cardEl.classList.add(
-                'ring-4',
-                'ring-[#c4431d]',
-                'ring-offset-4',
-                'shadow-2xl',
-                'scale-[1.02]',
-                'transition-all',
-                'duration-700'
+      if (matchedLvl) {
+        // Step 1: Staged smooth scroll after page render
+        setTimeout(() => {
+          const cardEl = document.getElementById(`level-card-${matchedLvl}`);
+          if (cardEl) {
+            cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            cardEl.classList.add(
+              "ring-4",
+              "ring-[#c4431d]",
+              "ring-offset-4",
+              "shadow-2xl",
+              "scale-[1.02]",
+              "transition-all",
+              "duration-700"
+            );
+            setTimeout(() => {
+              cardEl.classList.remove(
+                "ring-4",
+                "ring-[#c4431d]",
+                "ring-offset-4",
+                "shadow-2xl",
+                "scale-[1.02]"
               );
-              setTimeout(() => {
-                cardEl.classList.remove(
-                  'ring-4',
-                  'ring-[#c4431d]',
-                  'ring-offset-4',
-                  'shadow-2xl',
-                  'scale-[1.02]'
-                );
-              }, 4000);
-            }
+            }, 4000);
+          }
 
-            // Step 3: Smoothly open the next step modal after scrolling finishes comfortably
-            if (action === 'open') {
-              setTimeout(() => {
-                if (isLevelUnlocked(matchedLvl)) {
-                  handleOpenLevelModal(matchedLvl);
-                } else {
-                  setPurchaseModal({ isOpen: true, tierCode: matchedLvl });
-                }
-              }, 900);
-            }
-          }, 500);
-        }
+          // Step 2: Smoothly open the membership popup and highlight the searched course
+          if (action === "open") {
+            setTimeout(() => {
+              if (courseIdParam) {
+                handleOpenLevelModal(matchedLvl);
+                setHighlightedCourseId(courseIdParam);
+                const found = courses.find((c) => String(c.id) === String(courseIdParam));
+                if (found) setSelectedCourse(found);
+                setTimeout(() => {
+                  const modalCourseEl = document.getElementById(`modal-course-${courseIdParam}`);
+                  if (modalCourseEl) {
+                    modalCourseEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }
+                }, 250);
+                setTimeout(() => {
+                  setHighlightedCourseId(null);
+                }, 4500);
+              } else if (isLevelUnlocked(matchedLvl)) {
+                handleOpenLevelModal(matchedLvl);
+              } else {
+                setPurchaseModal({ isOpen: true, tierCode: matchedLvl });
+              }
+            }, 650);
+          }
+        }, 350);
       }
+    } else if (courseIdParam) {
+      // Standalone course search highlight
+      setTimeout(() => {
+        const standaloneEl = document.getElementById(`standalone-course-${courseIdParam}`);
+        if (standaloneEl) {
+          standaloneEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          standaloneEl.classList.add(
+            "ring-4",
+            "ring-[#c4431d]",
+            "ring-offset-4",
+            "shadow-2xl",
+            "scale-[1.02]",
+            "transition-all",
+            "duration-700"
+          );
+          setTimeout(() => {
+            standaloneEl.classList.remove(
+              "ring-4",
+              "ring-[#c4431d]",
+              "ring-offset-4",
+              "shadow-2xl",
+              "scale-[1.02]"
+            );
+          }, 4000);
+        }
+      }, 400);
     }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!hasHandledLevelActionRef.current && window.location.search && courses.length > 0) {
+      hasHandledLevelActionRef.current = true;
+      runCourseSearchNavigation(window.location.search);
+    }
+
+    const handleCustomSearch = (e: Event) => {
+      const custom = e as CustomEvent<{ search?: string }>;
+      if (custom.detail?.search) {
+        runCourseSearchNavigation(custom.detail.search);
+      }
+    };
+    window.addEventListener("student-course-search", handleCustomSearch);
+    return () => {
+      window.removeEventListener("student-course-search", handleCustomSearch);
+    };
   }, [courses, stats]);
 
   const getCourseValidityInfo = (course: any) => {
@@ -823,11 +882,14 @@ export default function StudentCourses() {
                             </div>
                           )}
                           <div className="absolute inset-0 bg-gradient-to-t from-stone-900/30 via-transparent to-transparent pointer-events-none" />
+                          {/* Top-left membership badge commented out per user request
                           <div className="absolute top-3 left-3">
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider shadow-sm ${topBadgeStyle[lvl] || "bg-[#c4431d] text-white"}`}>
-                              {lvl} Tier
+                              {levelDisplayName}
                             </span>
                           </div>
+                          */}
+                          {/* Active Tier badge commented out per user request
                           {isCurrent && (
                             <div className="absolute top-3 right-3">
                               <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-[#942008] text-white shadow-sm flex items-center gap-1">
@@ -835,22 +897,29 @@ export default function StudentCourses() {
                               </span>
                             </div>
                           )}
+                          */}
+                          {tierPricing.hasOffer && (
+                            <div className="absolute top-3 right-3 z-10">
+                              <span className="bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-black text-xs px-2.5 py-1 rounded-lg shadow-md shadow-[#c4431d]/25 uppercase tracking-wider">
+                                {tierPricing.discountLabel}
+                              </span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="p-5 flex-1 flex flex-col justify-between">
                           <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <span className={`px-3 py-0.5 rounded-full text-xs font-black uppercase tracking-wider border ${bodyBadgeStyle[lvl] || cfg.bg + " " + cfg.color + " " + cfg.border}`}>
-                                {lvl}
+                            <div className="flex items-center justify-end gap-2 mb-2">
+                              {/* Body membership badge commented out per user request
+                              <span className={`px-3 py-0.5 rounded-full text-xs font-black uppercase tracking-wider border truncate max-w-[60%] ${bodyBadgeStyle[lvl] || cfg.bg + " " + cfg.color + " " + cfg.border}`}>
+                                {levelDisplayName}
                               </span>
+                              */}
                               <div className="flex flex-col items-end">
                                 {tierPricing.hasOffer ? (
                                   <div className="flex items-center gap-1.5">
                                     <span className="text-xs text-stone-400 line-through font-mono">{tierPricing.originalPrice}</span>
                                     <span className="text-base font-black text-stone-900 font-mono">{tierPricing.finalPrice}</span>
-                                    <span className="bg-gradient-to-r from-red-500 to-rose-600 text-white font-black text-xs px-1.5 py-0.5 rounded shadow-sm">
-                                      {tierPricing.discountLabel}
-                                    </span>
                                   </div>
                                 ) : (
                                   <span className="text-base font-black text-stone-900 font-mono">{tierPricing.finalPrice}</span>
@@ -1131,17 +1200,22 @@ export default function StudentCourses() {
                                   const progress = getProgress(c);
                                   const cImg = c.image || c.flyerImage || matchedTier?.thumbnail || TIER_CARD_UI[c.levelCode || currentLvl]?.fallbackImage || "/images/journey/level-0.jpg";
 
+                                  const isHighlighted = highlightedCourseId && c.id && String(highlightedCourseId) === String(c.id);
                                   return (
                                     <div
                                       key={c.id || idx}
+                                      id={c.id ? `modal-course-${c.id}` : undefined}
                                       onClick={() => {
                                         handleOpenCourse(c);
                                         setMobileCourseView("detail");
                                       }}
-                                      className={`p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all ${isSelected
-                                        ? "border-2 border-[#f0c2a4] bg-[#fff8f4] shadow-xs"
-                                        : "border border-stone-200/80 bg-white hover:bg-stone-50/80 hover:border-stone-300"
-                                        }`}
+                                      className={`p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all duration-500 ${
+                                        isHighlighted
+                                          ? "ring-2 ring-[#c4431d] border-2 border-[#c4431d] bg-[#fff5ee] shadow-md scale-[1.01]"
+                                          : isSelected
+                                          ? "border-2 border-[#f0c2a4] bg-[#fff8f4] shadow-xs"
+                                          : "border border-stone-200/80 bg-white hover:bg-stone-50/80 hover:border-stone-300"
+                                      }`}
                                     >
                                       {/* Course Thumbnail */}
                                       <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-stone-100 shrink-0 border border-stone-200/70 shadow-xs">
@@ -1546,6 +1620,7 @@ export default function StudentCourses() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: idx * 0.05 }}
                     key={course.id || `standalone-${idx}`}
+                    id={course.id ? `standalone-course-${course.id}` : undefined}
                     className="rounded-3xl bg-white flex flex-col justify-between border border-stone-200/90 hover:border-stone-300 transition-all overflow-hidden shadow-sm hover:shadow-md"
                   >
                     {/* Standalone Course Banner Image Thumbnail (Matches Card 1 UI) */}
@@ -1579,30 +1654,37 @@ export default function StudentCourses() {
 
                       <div className="absolute inset-0 bg-gradient-to-t from-stone-900/30 via-transparent to-transparent pointer-events-none" />
 
-                      {/* Top Left Badge (Matches Card 1 Tier Badge) */}
+                      {/* Top Left Badge commented out per user request
                       <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5">
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider shadow-sm bg-[#c4431d] text-white">
                           Standalone Tier
                         </span>
                       </div>
+                      */}
+                      {offer && (
+                        <div className="absolute top-3 right-3 z-10">
+                          <span className="bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-black text-xs px-2.5 py-1 rounded-lg shadow-md shadow-[#c4431d]/25 uppercase tracking-wider">
+                            {offer.discountLabel}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Card Lower Body (Matches Card 1 UI) */}
                     <div className="p-5 flex-1 flex flex-col justify-between">
                       <div>
-                        {/* Body Top Row: Badge on Left, Price on Right */}
-                        <div className="flex items-center justify-between gap-2 mb-2">
+                        {/* Body Top Row: Price on Right */}
+                        <div className="flex items-center justify-end gap-2 mb-2">
+                          {/* Body badge commented out per user request
                           <span className="px-3 py-0.5 rounded-full text-xs font-black uppercase tracking-wider border bg-[#fde5d6] text-[#942008] border-[#f5ded0]">
                             Masterclass
                           </span>
+                          */}
                           <div className="flex flex-col items-end">
                             {offer ? (
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs text-stone-400 line-through font-mono">{displayOriginalPrice}</span>
                                 <span className="text-base font-black text-stone-900 font-mono">{displayFinalPrice}</span>
-                                <span className="bg-gradient-to-r from-red-500 to-rose-600 text-white font-black text-xs px-1.5 py-0.5 rounded shadow-sm">
-                                  {offer.discountLabel}
-                                </span>
                               </div>
                             ) : (
                               <span className="text-base font-black text-stone-900 font-mono">{displayFinalPrice}</span>
