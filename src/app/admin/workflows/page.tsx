@@ -58,7 +58,7 @@ export default function AdminWorkflowsPage() {
     triggerType: "NEW_LEAD",
     status: "active" as "active" | "inactive",
     actionType: "SEND_WHATSAPP",
-    templateName: "welcome_general",
+    templateName: "hello_world",
   });
 
   const fetchData = async () => {
@@ -118,7 +118,7 @@ export default function AdminWorkflowsPage() {
       });
 
       const json = await res.json();
-      if (json.success) {
+      if (res.ok && json.success) {
         setShowModal(false);
         setNewWorkflow({
           name: "",
@@ -126,19 +126,31 @@ export default function AdminWorkflowsPage() {
           triggerType: "NEW_LEAD",
           status: "active",
           actionType: "SEND_WHATSAPP",
-          templateName: "welcome_general",
+          templateName: "hello_world",
         });
         fetchData();
+      } else {
+        alert(json.message || "Failed to create workflow.");
       }
-    } catch (err) {
-      console.error("Failed to create workflow:", err);
+    } catch (err: any) {
+      alert(`Failed to create workflow: ${err?.message || "Network error"}`);
     }
   };
 
   const handleTestTrigger = async (wf: Workflow) => {
     if (!token) return;
+    const usesWhatsApp = wf.actions?.some((a) => a.type === "SEND_WHATSAPP");
+    let testPhone = "+919876543210";
+    if (usesWhatsApp) {
+      const entered = window.prompt(
+        "Enter the WhatsApp phone number to receive the test message (include country code, e.g. +919876543210):",
+        "+91"
+      );
+      if (entered === null) return;
+      if (entered.trim()) testPhone = entered.trim();
+    }
     try {
-      await fetch(`${API_BASE_URL}/admin/workflows/test-dispatch`, {
+      const res = await fetch(`${API_BASE_URL}/admin/workflows/test-dispatch`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -148,12 +160,18 @@ export default function AdminWorkflowsPage() {
           eventType: wf.triggerType,
           payload: {
             studentName: "Test Student",
-            studentPhone: "+919876543210",
+            studentPhone: testPhone,
             courseName: "Resin Masterclass",
           },
         }),
       });
-      alert(`Test event triggered for ${wf.name}. Check execution logs.`);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        alert(json.message || "Error triggering test workflow.");
+        return;
+      }
+      alert(`Test event triggered for "${wf.name}". Switching to Live Execution Logs.`);
+      setActiveTab("logs");
       fetchData();
     } catch (err: any) {
       alert(`Error triggering test: ${err.message}`);
@@ -373,11 +391,14 @@ export default function AdminWorkflowsPage() {
                   <label className="block text-xs font-semibold text-stone-600 mb-1">WhatsApp Template Code</label>
                   <input
                     type="text"
-                    placeholder="welcome_general"
+                    placeholder="hello_world"
                     value={newWorkflow.templateName}
                     onChange={(e) => setNewWorkflow({ ...newWorkflow, templateName: e.target.value })}
                     className="w-full border border-stone-300 rounded-xl p-2.5 text-sm"
                   />
+                  <p className="text-[11px] text-stone-400 mt-1">
+                    Use <code className="font-mono">hello_world</code> to test with Meta&apos;s sandbox template, or enter your approved WhatsApp template name.
+                  </p>
                 </div>
 
                 <div className="flex justify-end gap-3 pt-2">
