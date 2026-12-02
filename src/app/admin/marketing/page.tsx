@@ -25,9 +25,14 @@ import {
   Key,
   Heart,
   MessageCircle,
+  Upload,
+  Pencil,
+  Trash2,
+  Copy,
 } from "lucide-react";
 import { CardGridSkeleton, AdminTableSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
+import { uploadMediaFile, discardUploadedFile } from "@/utils/uploadFile";
 
 interface MetaEventsState {
   pageView: boolean;
@@ -150,6 +155,23 @@ export default function AdminMarketingPage() {
     errors?: { facebook?: string; instagram?: string };
   }>({ facebookCount: 0, instagramCount: 0 });
   const [socialFeedFilter, setSocialFeedFilter] = useState<"all" | "facebook" | "instagram">("all");
+  const [socialFeedEvents, setSocialFeedEvents] = useState<any[]>([]);
+  const [activeCommentPost, setActiveCommentPost] = useState<any | null>(null);
+  const [postComments, setPostComments] = useState<any[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [replyingToCommentId, setReplyingToCommentId] = useState<string | null>(null);
+  const [commentReplyText, setCommentReplyText] = useState("");
+  const [newPostCommentText, setNewPostCommentText] = useState("");
+  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [replyFeedback, setReplyFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [isUploadingSocialMedia, setIsUploadingSocialMedia] = useState(false);
+  const [socialUploadError, setSocialUploadError] = useState<string | null>(null);
+  const [uploadedSocialUrl, setUploadedSocialUrl] = useState<string | null>(null);
+  const [editingPost, setEditingPost] = useState<any | null>(null);
+  const [editPostMessage, setEditPostMessage] = useState("");
+  const [isSavingPostEdit, setIsSavingPostEdit] = useState(false);
+  const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [socialLoading, setSocialLoading] = useState(false);
   const [testTokenInput, setTestTokenInput] = useState("");
   const [isTestingToken, setIsTestingToken] = useState(false);
@@ -191,14 +213,16 @@ export default function AdminMarketingPage() {
     if (!token) return;
     setSocialLoading(true);
     try {
-      const [pagesRes, insightsRes, postsRes] = await Promise.all([
+      const [pagesRes, insightsRes, postsRes, eventsRes] = await Promise.all([
         fetch(`${API_BASE_URL}/meta-social/pages`, { headers, cache: "no-store" }),
         fetch(`${API_BASE_URL}/meta-social/insights`, { headers, cache: "no-store" }),
         fetch(`${API_BASE_URL}/meta-social/posts?limit=24`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/meta-social/feed-events?limit=15`, { headers, cache: "no-store" }),
       ]);
       const pagesJson = await pagesRes.json();
       const insightsJson = await insightsRes.json();
       const postsJson = await postsRes.json();
+      const eventsJson = await eventsRes.json();
       if (pagesJson.success && Array.isArray(pagesJson.data)) {
         setSocialPages(pagesJson.data);
         if (pagesJson.data.length > 0 && !selectedPageId) {
@@ -216,11 +240,180 @@ export default function AdminMarketingPage() {
           errors: postsJson.data.errors || {},
         });
       }
+      if (eventsJson.success && Array.isArray(eventsJson.data)) {
+        setSocialFeedEvents(eventsJson.data);
+      }
     } catch (err: any) {
       console.error("Error loading social media data:", err);
     } finally {
       setSocialLoading(false);
     }
+  };
+
+  const loadPostComments = async (post: any) => {
+    if (!token || !post) return;
+    setCommentsLoading(true);
+    setCommentsError(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/meta-social/comments?platform=${encodeURIComponent(post.platform)}&postId=${encodeURIComponent(post.id)}`,
+        { headers, cache: "no-store" }
+      );
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPostComments(Array.isArray(data.comments) ? data.comments : []);
+      } else {
+        setPostComments([]);
+        setCommentsError(data.message || "Failed to load comments.");
+      }
+    } catch (err: any) {
+      setCommentsError(err?.message || "Network error loading comments.");
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
+  const openCommentsModal = (post: any) => {
+    setActiveCommentPost(post);
+    setPostComments([]);
+    setCommentsError(null);
+    setReplyingToCommentId(null);
+    setCommentReplyText("");
+    setNewPostCommentText("");
+    setReplyFeedback(null);
+    loadPostComments(post);
+  };
+
+  const handleSubmitCommentReply = async (targetId: string, mode: "comment" | "post", text: string) => {
+    if (!token || !activeCommentPost || !text.trim()) return;
+    setReplySubmitting(true);
+    setReplyFeedback(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/meta-social/comments/reply`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          platform: activeCommentPost.platform,
+          targetId,
+          mode,
+          message: text.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setReplyFeedback({ type: "success", text: data.message || "Reply posted!" });
+        if (mode === "comment") {
+          setReplyingToCommentId(null);
+          setCommentReplyText("");
+        } else {
+          setNewPostCommentText("");
+        }
+        await loadPostComments(activeCommentPost);
+        fetchSocialData();
+      } else {
+        setReplyFeedback({ type: "error", text: data.message || data.error || "Failed to post reply." });
+      }
+    } catch (err: any) {
+      setReplyFeedback({ type: "error", text: err?.message || "Network error posting reply." });
+    } finally {
+      setReplySubmitting(false);
+    }
+  };
+
+  const handleSocialFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !token) return;
+    setIsUploadingSocialMedia(true);
+    setSocialUploadError(null);
+    try {
+      const previousUploaded = uploadedSocialUrl;
+      const { url } = await uploadMediaFile(file, token);
+      if (previousUploaded && previousUploaded !== url) {
+        discardUploadedFile(previousUploaded, token);
+      }
+      setSocialImageUrl(url);
+      setUploadedSocialUrl(url);
+    } catch (err: any) {
+      setSocialUploadError(err?.message || "Failed to upload media file.");
+    } finally {
+      setIsUploadingSocialMedia(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleClearSocialMedia = () => {
+    if (uploadedSocialUrl && uploadedSocialUrl === socialImageUrl) {
+      discardUploadedFile(uploadedSocialUrl, token);
+    }
+    setSocialImageUrl("");
+    setUploadedSocialUrl(null);
+    setSocialUploadError(null);
+  };
+
+  const handleSavePostEdit = async () => {
+    if (!token || !editingPost || !editPostMessage.trim()) return;
+    setIsSavingPostEdit(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/meta-social/posts/${encodeURIComponent(editingPost.id)}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          platform: editingPost.platform,
+          message: editPostMessage.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSocialPosts((prev) =>
+          prev.map((p) => (p.id === editingPost.id ? { ...p, message: editPostMessage.trim() } : p))
+        );
+        setEditingPost(null);
+        showSuccess(data.message || "Post updated successfully!");
+        fetchSocialData();
+      } else {
+        showError(data.message || "Failed to update post.");
+      }
+    } catch (err: any) {
+      showError(err?.message || "Network error updating post.");
+    } finally {
+      setIsSavingPostEdit(false);
+    }
+  };
+
+  const handleDeleteFacebookPost = async (post: any) => {
+    if (!token || !post) return;
+    if (!window.confirm("Delete this post permanently from your Facebook Page?")) return;
+    setDeletingPostId(post.id);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/meta-social/posts/${encodeURIComponent(post.id)}?platform=${encodeURIComponent(post.platform)}`,
+        { method: "DELETE", headers }
+      );
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSocialPosts((prev) => prev.filter((p) => p.id !== post.id));
+        setSocialFeedMeta((prev) => ({
+          ...prev,
+          facebookCount: Math.max(0, prev.facebookCount - 1),
+        }));
+        showSuccess(data.message || "Facebook post deleted.");
+      } else {
+        showError(data.message || "Failed to delete post.");
+      }
+    } catch (err: any) {
+      showError(err?.message || "Network error deleting post.");
+    } finally {
+      setDeletingPostId(null);
+    }
+  };
+
+  const handleCopyPostToComposer = (post: any) => {
+    setSocialTargetPlatform(post.platform === "instagram" ? "INSTAGRAM_BUSINESS" : "FACEBOOK_PAGE");
+    setSocialMessage(post.message || "");
+    setSocialImageUrl(post.imageUrl || "");
+    setUploadedSocialUrl(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showSuccess("Loaded post caption and media into composer.");
   };
 
   const handlePublishPost = async (e: React.FormEvent) => {
@@ -248,6 +441,7 @@ export default function AdminMarketingPage() {
         setSocialPublishSuccess(data.message || "Post published successfully!");
         setSocialMessage("");
         setSocialImageUrl("");
+        setUploadedSocialUrl(null);
         setSocialLink("");
         if (data.postId) {
           setSocialPosts((prev) => [
@@ -747,18 +941,82 @@ export default function AdminMarketingPage() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
-                      Image URL {socialTargetPlatform === "INSTAGRAM_BUSINESS" && <span className="text-rose-600">* (Required for Instagram)</span>}
-                    </label>
-                    <input
-                      type="url"
-                      value={socialImageUrl}
-                      onChange={(e) => setSocialImageUrl(e.target.value)}
-                      placeholder="https://your-domain.com/images/artwork.jpg"
-                      className="w-full p-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
-                      required={socialTargetPlatform === "INSTAGRAM_BUSINESS"}
-                    />
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+                        Image / Video Media{" "}
+                        {socialTargetPlatform === "INSTAGRAM_BUSINESS" && (
+                          <span className="text-rose-600">* (Required for Instagram)</span>
+                        )}
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition cursor-pointer self-start sm:self-auto">
+                        {isUploadingSocialMedia ? (
+                          <Loader2 size={13} className="animate-spin text-[#c4431d]" />
+                        ) : (
+                          <Upload size={13} className="text-[#c4431d]" />
+                        )}
+                        <span>{isUploadingSocialMedia ? "Uploading..." : "Upload Image / Video"}</span>
+                        <input
+                          type="file"
+                          accept="image/*,video/mp4,video/quicktime,video/webm"
+                          onChange={handleSocialFileUpload}
+                          disabled={isUploadingSocialMedia}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={socialImageUrl}
+                        onChange={(e) => {
+                          setSocialImageUrl(e.target.value);
+                          if (!e.target.value) setUploadedSocialUrl(null);
+                        }}
+                        placeholder="Upload a file above OR paste https://... image/video URL"
+                        className="flex-1 p-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
+                        required={socialTargetPlatform === "INSTAGRAM_BUSINESS"}
+                      />
+                      {socialImageUrl && (
+                        <button
+                          type="button"
+                          onClick={handleClearSocialMedia}
+                          className="px-3 py-2 rounded-xl border border-stone-200 hover:bg-rose-50 hover:text-rose-700 text-xs font-bold text-stone-600 transition cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    {socialUploadError && (
+                      <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                        {socialUploadError}
+                      </div>
+                    )}
+
+                    {socialImageUrl && (
+                      <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 flex items-center gap-3">
+                        {/\.(mp4|mov|webm|m4v)(\?.*)?$/i.test(socialImageUrl) || /\/video\/upload\//i.test(socialImageUrl) ? (
+                          <video src={socialImageUrl} controls className="h-24 w-36 rounded-xl object-cover bg-black" />
+                        ) : (
+                          <img
+                            src={socialImageUrl}
+                            alt="Media preview"
+                            className="h-24 w-24 rounded-xl object-cover border border-stone-200 bg-white"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1 text-xs">
+                          <div className="font-bold text-stone-800">Media Attached</div>
+                          <div className="text-stone-500 truncate font-mono mt-0.5">{socialImageUrl}</div>
+                          {socialTargetPlatform === "INSTAGRAM_BUSINESS" && (
+                            <div className="text-emerald-700 mt-1 font-medium">
+                              Cloudinary uploads auto-convert to Instagram-ready format.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1016,16 +1274,21 @@ export default function AdminMarketingPage() {
                           </div>
                         </div>
 
-                        <div className="px-4 py-3 border-t border-stone-200/80 bg-white flex items-center justify-between text-xs text-stone-600">
-                          <div className="flex items-center gap-3">
+                        <div className="px-4 py-3 border-t border-stone-200/80 bg-white flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
+                          <div className="flex items-center gap-2.5">
                             <span className="inline-flex items-center gap-1" title="Likes / Reactions">
                               <Heart size={13} className="text-rose-500" />
                               {post.likesCount ?? 0}
                             </span>
-                            <span className="inline-flex items-center gap-1" title="Comments">
-                              <MessageCircle size={13} className="text-blue-500" />
-                              {post.commentsCount ?? 0}
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openCommentsModal(post)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition cursor-pointer"
+                              title="View & Reply to Comments"
+                            >
+                              <MessageCircle size={13} className="text-blue-600" />
+                              <span>{post.commentsCount ?? 0} Comments</span>
+                            </button>
                             {post.platform === "facebook" && (
                               <span className="inline-flex items-center gap-1" title="Shares">
                                 <Share2 size={13} className="text-emerald-600" />
@@ -1034,23 +1297,114 @@ export default function AdminMarketingPage() {
                             )}
                           </div>
 
-                          {post.permalink && (
-                            <a
-                              href={post.permalink}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-bold text-[#c4431d] hover:underline"
-                            >
-                              <span>View</span>
-                              <ExternalLink size={12} />
-                            </a>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {post.platform === "facebook" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingPost(post);
+                                    setEditPostMessage(post.message || "");
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold transition cursor-pointer"
+                                  title="Edit Facebook Post Caption"
+                                >
+                                  <Pencil size={12} />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteFacebookPost(post)}
+                                  disabled={deletingPostId === post.id}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition cursor-pointer disabled:opacity-50"
+                                  title="Delete Facebook Post"
+                                >
+                                  {deletingPostId === post.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPostToComposer(post)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 font-semibold transition cursor-pointer"
+                                title="Meta Instagram API does not allow editing captions after publishing — click to load into Composer to repost"
+                              >
+                                <Copy size={12} />
+                                <span>Repost</span>
+                              </button>
+                            )}
+
+                            {post.permalink && (
+                              <a
+                                href={post.permalink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-[#c4431d] hover:underline"
+                              >
+                                <span>View</span>
+                                <ExternalLink size={12} />
+                              </a>
+                            )}
+                          </div>
                         </div>
                       </div>
                     ))}
                   </div>
                 );
               })()}
+            </div>
+
+            {/* Real-Time Page Feed Webhook Activity */}
+            <div className="bg-white rounded-3xl border border-[#ecdccb] p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200/80">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <Zap size={17} className="text-[#c4431d]" />
+                    <span>Real-Time Page Feed Webhook Activity</span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Live Page posts, comments, and reaction events received from Meta&apos;s <code className="font-mono">feed</code> webhook.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchSocialData}
+                  disabled={socialLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer self-start sm:self-auto"
+                >
+                  <RefreshCw size={13} className={socialLoading ? "animate-spin" : ""} />
+                  <span>Refresh Events</span>
+                </button>
+              </div>
+
+              {socialFeedEvents.length === 0 ? (
+                <div className="py-8 text-center text-xs text-stone-500">
+                  No <code className="font-mono">feed</code> webhook events captured yet. New Page posts, comments, or reactions from Facebook will appear here automatically.
+                </div>
+              ) : (
+                <div className="mt-4 divide-y divide-stone-100">
+                  {socialFeedEvents.map((ev) => (
+                    <div key={ev.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-md font-mono font-bold uppercase bg-blue-50 text-blue-700 border border-blue-200 text-[11px]">
+                            {ev.item} · {ev.verb}
+                          </span>
+                          <span className="font-semibold text-stone-800">
+                            {ev.senderName || "Facebook Page Activity"}
+                          </span>
+                        </div>
+                        {ev.message && (
+                          <p className="text-stone-600 line-clamp-2">{ev.message}</p>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-stone-400 shrink-0">
+                        {ev.createdAt ? new Date(ev.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ) : activeTab !== "meta" ? (
@@ -1444,6 +1798,232 @@ export default function AdminMarketingPage() {
                   className="px-5 py-2 text-xs font-bold text-white bg-stone-900 hover:bg-stone-800 rounded-xl transition cursor-pointer"
                 >
                   Close Audit
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Comments & Replies Modal */}
+        {activeCommentPost && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl border border-stone-200 p-6 sm:p-8 space-y-5">
+              <div className="flex items-start justify-between border-b border-stone-200 pb-4 gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        activeCommentPost.platform === "facebook"
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-pink-100 text-pink-700"
+                      }`}
+                    >
+                      {activeCommentPost.platform === "facebook" ? "Facebook Post" : "Instagram Post"}
+                    </span>
+                    {activeCommentPost.permalink && (
+                      <a
+                        href={activeCommentPost.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#c4431d] hover:underline"
+                      >
+                        <span>Open Live</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    )}
+                  </div>
+                  <p className="text-sm text-stone-700 mt-2 line-clamp-2">{activeCommentPost.message}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveCommentPost(null)}
+                  className="text-stone-400 hover:text-stone-700 p-1 rounded-lg hover:bg-stone-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {replyFeedback && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold border ${
+                    replyFeedback.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-rose-50 border-rose-200 text-rose-800"
+                  }`}
+                >
+                  {replyFeedback.text}
+                </div>
+              )}
+
+              {/* Add a New Top-Level Comment on Post */}
+              <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-2.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+                  Add a Public Comment on This Post
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newPostCommentText}
+                    onChange={(e) => setNewPostCommentText(e.target.value)}
+                    placeholder="Write a comment..."
+                    className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c4431d]"
+                  />
+                  <button
+                    type="button"
+                    disabled={replySubmitting || !newPostCommentText.trim()}
+                    onClick={() => handleSubmitCommentReply(activeCommentPost.id, "post", newPostCommentText)}
+                    className="px-4 py-2 rounded-xl bg-[#c4431d] hover:bg-[#a83514] text-white text-xs font-bold disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {replySubmitting ? "Posting..." : "Comment"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Comments Thread List */}
+              {commentsLoading ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-sm text-stone-500">
+                  <Loader2 size={18} className="animate-spin text-[#c4431d]" />
+                  <span>Loading comments from Meta...</span>
+                </div>
+              ) : commentsError ? (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                  <strong>Meta Comments Notice:</strong> {commentsError}
+                </div>
+              ) : postComments.length === 0 ? (
+                <div className="py-8 text-center text-sm text-stone-500">
+                  No comments on this post yet.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {postComments.map((c) => (
+                    <div key={c.id} className="p-4 rounded-2xl border border-stone-200 bg-white space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-stone-900">{c.authorName}</span>
+                        <span className="text-stone-400">
+                          {c.createdAt ? new Date(c.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}
+                        </span>
+                      </div>
+                      <p className="text-sm text-stone-700 whitespace-pre-line">{c.text}</p>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[11px] text-stone-400 inline-flex items-center gap-1">
+                          <Heart size={11} className="text-rose-500" /> {c.likesCount ?? 0}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyingToCommentId(replyingToCommentId === c.id ? null : c.id);
+                            setCommentReplyText("");
+                          }}
+                          className="text-xs font-bold text-[#c4431d] hover:underline cursor-pointer"
+                        >
+                          {replyingToCommentId === c.id ? "Cancel" : "Reply"}
+                        </button>
+                      </div>
+
+                      {replyingToCommentId === c.id && (
+                        <div className="pt-2 flex gap-2">
+                          <input
+                            type="text"
+                            value={commentReplyText}
+                            onChange={(e) => setCommentReplyText(e.target.value)}
+                            placeholder={`Reply to ${c.authorName}...`}
+                            className="flex-1 rounded-xl border border-stone-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#c4431d]"
+                          />
+                          <button
+                            type="button"
+                            disabled={replySubmitting || !commentReplyText.trim()}
+                            onClick={() => handleSubmitCommentReply(c.id, "comment", commentReplyText)}
+                            className="px-3.5 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold disabled:opacity-50 transition cursor-pointer"
+                          >
+                            Send Reply
+                          </button>
+                        </div>
+                      )}
+
+                      {Array.isArray(c.replies) && c.replies.length > 0 && (
+                        <div className="mt-2 pl-4 border-l-2 border-orange-200 space-y-2">
+                          {c.replies.map((r: any) => (
+                            <div key={r.id} className="text-xs bg-stone-50 p-2.5 rounded-xl">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-stone-800">{r.authorName}</span>
+                                <span className="text-[10px] text-stone-400">
+                                  {r.createdAt ? new Date(r.createdAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : ""}
+                                </span>
+                              </div>
+                              <p className="text-stone-600 mt-1">{r.text}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-between border-t border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => loadPostComments(activeCommentPost)}
+                  disabled={commentsLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer"
+                >
+                  <RefreshCw size={12} className={commentsLoading ? "animate-spin" : ""} />
+                  <span>Refresh Comments</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveCommentPost(null)}
+                  className="px-5 py-2 text-xs font-bold text-white bg-stone-900 hover:bg-stone-800 rounded-xl transition cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Facebook Post Modal */}
+        {editingPost && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-stone-200 p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                  <Pencil size={16} className="text-[#c4431d]" />
+                  <span>Edit Facebook Post Caption</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingPost(null)}
+                  className="text-stone-400 hover:text-stone-700 p-1 rounded-lg hover:bg-stone-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <textarea
+                rows={5}
+                value={editPostMessage}
+                onChange={(e) => setEditPostMessage(e.target.value)}
+                className="w-full p-3.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
+                placeholder="Update Facebook post caption..."
+              />
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPost(null)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingPostEdit || !editPostMessage.trim()}
+                  onClick={handleSavePostEdit}
+                  className="px-5 py-2 rounded-xl bg-[#c4431d] hover:bg-[#a83514] text-white text-xs font-bold disabled:opacity-50 transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  {isSavingPostEdit && <Loader2 size={13} className="animate-spin" />}
+                  <span>{isSavingPostEdit ? "Saving..." : "Save Changes"}</span>
                 </button>
               </div>
             </div>
