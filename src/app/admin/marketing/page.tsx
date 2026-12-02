@@ -489,7 +489,11 @@ export default function AdminMarketingPage() {
 
         setEditUploadedMediaUrl(null);
         setEditingPost(null);
-        showSuccess(data.message || "Post updated successfully!");
+        if (editPostMode === "republish" && data.previousDeleted === false && data.deleteWarning) {
+          showError(data.message || `Updated post published, but Meta did not delete the previous post: ${data.deleteWarning}`);
+        } else {
+          showSuccess(data.message || "Post updated successfully!");
+        }
         if (editPostMode === "caption") {
           fetchSocialData();
         }
