@@ -169,8 +169,16 @@ export default function AdminMarketingPage() {
   const [socialUploadError, setSocialUploadError] = useState<string | null>(null);
   const [uploadedSocialUrl, setUploadedSocialUrl] = useState<string | null>(null);
   const [editingPost, setEditingPost] = useState<any | null>(null);
+  const [editPostMode, setEditPostMode] = useState<"caption" | "republish">("caption");
   const [editPostMessage, setEditPostMessage] = useState("");
+  const [editPostMediaUrl, setEditPostMediaUrl] = useState("");
+  const [editPostLink, setEditPostLink] = useState("");
+  const [editDeletePrevious, setEditDeletePrevious] = useState(true);
+  const [isUploadingEditMedia, setIsUploadingEditMedia] = useState(false);
+  const [editUploadedMediaUrl, setEditUploadedMediaUrl] = useState<string | null>(null);
+  const [editModalError, setEditModalError] = useState<string | null>(null);
   const [isSavingPostEdit, setIsSavingPostEdit] = useState(false);
+  const [isTogglingComments, setIsTogglingComments] = useState(false);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [socialLoading, setSocialLoading] = useState(false);
   const [testTokenInput, setTestTokenInput] = useState("");
@@ -350,39 +358,159 @@ export default function AdminMarketingPage() {
     setSocialUploadError(null);
   };
 
-  const handleSavePostEdit = async () => {
-    if (!token || !editingPost || !editPostMessage.trim()) return;
-    setIsSavingPostEdit(true);
+  const openEditPostModal = (post: any) => {
+    setEditingPost(post);
+    setEditPostMode(post.platform === "facebook" ? "caption" : "republish");
+    setEditPostMessage(post.message || "");
+    setEditPostMediaUrl(post.mediaUrl || post.imageUrl || "");
+    setEditPostLink("");
+    setEditDeletePrevious(true);
+    setEditUploadedMediaUrl(null);
+    setEditModalError(null);
+  };
+
+  const closeEditPostModal = () => {
+    if (editUploadedMediaUrl && editUploadedMediaUrl === editPostMediaUrl && token) {
+      discardUploadedFile(editUploadedMediaUrl, token);
+    }
+    setEditingPost(null);
+    setEditUploadedMediaUrl(null);
+    setEditModalError(null);
+  };
+
+  const handleEditMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !token) return;
+    setIsUploadingEditMedia(true);
+    setEditModalError(null);
+    try {
+      const previousTemp = editUploadedMediaUrl;
+      const { url } = await uploadMediaFile(file, token);
+      if (previousTemp && previousTemp !== url) {
+        discardUploadedFile(previousTemp, token);
+      }
+      setEditPostMediaUrl(url);
+      setEditUploadedMediaUrl(url);
+    } catch (err: any) {
+      setEditModalError(err?.message || "Failed to upload replacement media file.");
+    } finally {
+      setIsUploadingEditMedia(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleClearEditMedia = () => {
+    if (editUploadedMediaUrl && editUploadedMediaUrl === editPostMediaUrl && token) {
+      discardUploadedFile(editUploadedMediaUrl, token);
+    }
+    setEditPostMediaUrl("");
+    setEditUploadedMediaUrl(null);
+  };
+
+  const handleToggleInstagramComments = async (commentEnabled: boolean) => {
+    if (!token || !editingPost || editingPost.platform !== "instagram") return;
+    setIsTogglingComments(true);
+    setEditModalError(null);
     try {
       const res = await fetch(`${API_BASE_URL}/meta-social/posts/${encodeURIComponent(editingPost.id)}`, {
         method: "PUT",
         headers,
         body: JSON.stringify({
-          platform: editingPost.platform,
-          message: editPostMessage.trim(),
+          platform: "instagram",
+          mode: "comment_toggle",
+          commentEnabled,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setSocialPosts((prev) =>
-          prev.map((p) => (p.id === editingPost.id ? { ...p, message: editPostMessage.trim() } : p))
-        );
-        setEditingPost(null);
-        showSuccess(data.message || "Post updated successfully!");
-        fetchSocialData();
+        showSuccess(data.message || "Instagram comment setting updated!");
       } else {
-        showError(data.message || "Failed to update post.");
+        setEditModalError(data.message || "Failed to update Instagram comment setting.");
       }
     } catch (err: any) {
-      showError(err?.message || "Network error updating post.");
+      setEditModalError(err?.message || "Network error updating comment setting.");
+    } finally {
+      setIsTogglingComments(false);
+    }
+  };
+
+  const handleSavePostEdit = async () => {
+    if (!token || !editingPost || !editPostMessage.trim()) return;
+    if (editPostMode === "republish" && editingPost.platform === "instagram" && !editPostMediaUrl.trim()) {
+      setEditModalError("Instagram requires an image or video URL to publish the updated post.");
+      return;
+    }
+
+    setIsSavingPostEdit(true);
+    setEditModalError(null);
+    try {
+      const payload: any = {
+        platform: editingPost.platform,
+        mode: editPostMode,
+        message: editPostMessage.trim(),
+      };
+      if (editPostMode === "republish") {
+        payload.imageUrl = editPostMediaUrl.trim() || undefined;
+        payload.link = editingPost.platform === "facebook" ? editPostLink.trim() || undefined : undefined;
+        payload.deletePrevious = editDeletePrevious;
+      }
+
+      const res = await fetch(`${API_BASE_URL}/meta-social/posts/${encodeURIComponent(editingPost.id)}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (editPostMode === "caption") {
+          setSocialPosts((prev) =>
+            prev.map((p) => (p.id === editingPost.id ? { ...p, message: editPostMessage.trim() } : p))
+          );
+        } else {
+          const newId = data.newPostId || `temp-${Date.now()}`;
+          const newItem = {
+            ...editingPost,
+            id: newId,
+            message: editPostMessage.trim(),
+            imageUrl: editPostMediaUrl.trim() || null,
+            mediaUrl: editPostMediaUrl.trim() || null,
+            permalink: data.permalink || null,
+            createdAt: new Date().toISOString(),
+            likesCount: 0,
+            commentsCount: 0,
+            sharesCount: 0,
+          };
+          setSocialPosts((prev) => {
+            const filtered = data.previousDeleted ? prev.filter((p) => p.id !== editingPost.id) : prev;
+            return [newItem, ...filtered.filter((p) => p.id !== newId)];
+          });
+          setTimeout(() => fetchSocialData(), 3500);
+        }
+
+        setEditUploadedMediaUrl(null);
+        setEditingPost(null);
+        showSuccess(data.message || "Post updated successfully!");
+        if (editPostMode === "caption") {
+          fetchSocialData();
+        }
+      } else {
+        setEditModalError(data.message || "Failed to update post.");
+      }
+    } catch (err: any) {
+      setEditModalError(err?.message || "Network error updating post.");
     } finally {
       setIsSavingPostEdit(false);
     }
   };
 
-  const handleDeleteFacebookPost = async (post: any) => {
+  const handleDeleteSocialPost = async (post: any) => {
     if (!token || !post) return;
-    if (!window.confirm("Delete this post permanently from your Facebook Page?")) return;
+    const isIg = post.platform === "instagram";
+    const confirmMsg = isIg
+      ? "Delete this post permanently from your Instagram Business Account?"
+      : "Delete this post permanently from your Facebook Page?";
+    if (!window.confirm(confirmMsg)) return;
+
     setDeletingPostId(post.id);
     try {
       const res = await fetch(
@@ -394,9 +522,10 @@ export default function AdminMarketingPage() {
         setSocialPosts((prev) => prev.filter((p) => p.id !== post.id));
         setSocialFeedMeta((prev) => ({
           ...prev,
-          facebookCount: Math.max(0, prev.facebookCount - 1),
+          facebookCount: !isIg ? Math.max(0, prev.facebookCount - 1) : prev.facebookCount,
+          instagramCount: isIg ? Math.max(0, prev.instagramCount - 1) : prev.instagramCount,
         }));
-        showSuccess(data.message || "Facebook post deleted.");
+        showSuccess(data.message || `${isIg ? "Instagram" : "Facebook"} post deleted.`);
       } else {
         showError(data.message || "Failed to delete post.");
       }
@@ -410,7 +539,7 @@ export default function AdminMarketingPage() {
   const handleCopyPostToComposer = (post: any) => {
     setSocialTargetPlatform(post.platform === "instagram" ? "INSTAGRAM_BUSINESS" : "FACEBOOK_PAGE");
     setSocialMessage(post.message || "");
-    setSocialImageUrl(post.imageUrl || "");
+    setSocialImageUrl(post.mediaUrl || post.imageUrl || "");
     setUploadedSocialUrl(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
     showSuccess("Loaded post caption and media into composer.");
@@ -1297,58 +1426,49 @@ export default function AdminMarketingPage() {
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            {post.platform === "facebook" ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingPost(post);
-                                    setEditPostMessage(post.message || "");
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold transition cursor-pointer"
-                                  title="Edit Facebook Post Caption"
-                                >
-                                  <Pencil size={12} />
-                                  <span>Edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyPostToComposer(post)}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition cursor-pointer"
-                                  title="Clone post text and media into Composer to repost with a new image or link"
-                                >
-                                  <Copy size={12} />
-                                  <span>Clone</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteFacebookPost(post)}
-                                  disabled={deletingPostId === post.id}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition cursor-pointer disabled:opacity-50"
-                                  title="Delete Facebook Post"
-                                >
-                                  {deletingPostId === post.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyPostToComposer(post)}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 font-semibold transition cursor-pointer"
-                                title="Meta Instagram API does not allow editing captions after publishing — click to load into Composer to repost"
-                              >
-                                <Copy size={12} />
-                                <span>Repost</span>
-                              </button>
-                            )}
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditPostModal(post)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold transition cursor-pointer"
+                              title={
+                                post.platform === "facebook"
+                                  ? "Edit Facebook post caption or replace media/link"
+                                  : "Edit Instagram post caption, upload new media, or manage comments"
+                              }
+                            >
+                              <Pencil size={12} />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyPostToComposer(post)}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                                post.platform === "instagram"
+                                  ? "bg-pink-50 hover:bg-pink-100 text-pink-700"
+                                  : "bg-blue-50 hover:bg-blue-100 text-blue-700"
+                              }`}
+                              title="Clone post text and media into Composer to publish a fresh copy"
+                            >
+                              <Copy size={12} />
+                              <span>{post.platform === "instagram" ? "Repost" : "Clone"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSocialPost(post)}
+                              disabled={deletingPostId === post.id}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition cursor-pointer disabled:opacity-50"
+                              title={`Delete ${post.platform === "instagram" ? "Instagram" : "Facebook"} Post`}
+                            >
+                              {deletingPostId === post.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                            </button>
 
                             {post.permalink && (
                               <a
                                 href={post.permalink}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-bold text-[#c4431d] hover:underline"
+                                className="inline-flex items-center gap-1 font-bold text-[#c4431d] hover:underline ml-0.5"
                               >
                                 <span>View</span>
                                 <ExternalLink size={12} />
@@ -1991,52 +2111,223 @@ export default function AdminMarketingPage() {
           </div>
         )}
 
-        {/* Edit Facebook Post Modal */}
+        {/* Unified Edit Facebook & Instagram Post Modal */}
         {editingPost && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-            <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-stone-200 p-6 space-y-4">
+            <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200 p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                  <Pencil size={16} className="text-[#c4431d]" />
-                  <span>Edit Facebook Post Caption</span>
-                </h3>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Pencil size={16} className="text-[#c4431d]" />
+                    <h3 className="text-base font-bold text-stone-900">
+                      Edit {editingPost.platform === "instagram" ? "Instagram" : "Facebook"} Post
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                        editingPost.platform === "instagram"
+                          ? "bg-pink-100 text-pink-700"
+                          : "bg-blue-100 text-blue-700"
+                      }`}
+                    >
+                      {editingPost.platform}
+                    </span>
+                  </div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setEditingPost(null)}
+                  onClick={closeEditPostModal}
                   className="text-stone-400 hover:text-stone-700 p-1 rounded-lg hover:bg-stone-100 cursor-pointer"
                 >
                   ✕
                 </button>
               </div>
 
-              <textarea
-                rows={5}
-                value={editPostMessage}
-                onChange={(e) => setEditPostMessage(e.target.value)}
-                className="w-full p-3.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
-                placeholder="Update Facebook post caption..."
-              />
+              {editModalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+                  {editModalError}
+                </div>
+              )}
 
-              <p className="text-[11px] text-stone-500">
-                Meta only allows editing post text/caption after publishing. To change the image or link, click <strong>Clone</strong> on the post card to upload new media and repost.
-              </p>
+              {editingPost.platform === "facebook" ? (
+                <div className="grid grid-cols-2 gap-2 p-1 bg-stone-100 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setEditPostMode("caption")}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      editPostMode === "caption"
+                        ? "bg-white text-stone-900 shadow-xs"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    Caption Only (In-Place)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditPostMode("republish")}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      editPostMode === "republish"
+                        ? "bg-white text-stone-900 shadow-xs"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
+                  >
+                    Edit Media / Link & Replace
+                  </button>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                  <div>
+                    <strong>Meta Instagram API Rule:</strong> Instagram does not allow editing captions or swapping images on an already-published post ID in place. Saving publishes your updated post first, then removes the previous one (if permitted by your token).
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-amber-200/70">
+                    <span className="font-bold text-amber-950">Quick In-Place Comment Control:</span>
+                    <button
+                      type="button"
+                      disabled={isTogglingComments}
+                      onClick={() => handleToggleInstagramComments(true)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-emerald-50 text-emerald-800 font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                    >
+                      Enable Comments
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isTogglingComments}
+                      onClick={() => handleToggleInstagramComments(false)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-rose-50 text-rose-800 font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                    >
+                      Disable Comments
+                    </button>
+                  </div>
+                </div>
+              )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                  Post Caption / Message
+                </label>
+                <textarea
+                  rows={4}
+                  value={editPostMessage}
+                  onChange={(e) => setEditPostMessage(e.target.value)}
+                  className="w-full p-3.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
+                  placeholder="Update post caption..."
+                />
+              </div>
+
+              {editPostMode === "republish" && (
+                <div className="space-y-3 p-4 rounded-2xl bg-stone-50 border border-stone-200">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      Post Media (Upload New Image / Video or Keep Current)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-100 text-xs font-bold text-stone-700 cursor-pointer transition">
+                        {isUploadingEditMedia ? <Loader2 size={13} className="animate-spin text-[#c4431d]" /> : <Upload size={13} className="text-[#c4431d]" />}
+                        <span>{isUploadingEditMedia ? "Uploading..." : "Upload New Image / Video"}</span>
+                        <input
+                          type="file"
+                          accept="image/*,video/mp4,video/quicktime,video/webm"
+                          disabled={isUploadingEditMedia}
+                          onChange={handleEditMediaUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {editPostMediaUrl && (
+                        <button
+                          type="button"
+                          onClick={handleClearEditMedia}
+                          className="px-3 py-2 rounded-xl border border-stone-200 bg-white hover:bg-rose-50 hover:text-rose-700 text-xs font-bold text-stone-600 transition cursor-pointer"
+                        >
+                          Remove Media
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="url"
+                      value={editPostMediaUrl}
+                      onChange={(e) => setEditPostMediaUrl(e.target.value)}
+                      placeholder="https://... (public image or MP4 video URL)"
+                      className="w-full p-2.5 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-xs font-mono text-stone-800"
+                    />
+                  </div>
+
+                  {editPostMediaUrl && (
+                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-stone-200">
+                      {/\.(mp4|mov|webm|m4v)(\?.*)?$/i.test(editPostMediaUrl) || /\/video\/upload\//i.test(editPostMediaUrl) ? (
+                        <video src={editPostMediaUrl} controls className="h-20 w-28 rounded-lg object-cover bg-black shrink-0" />
+                      ) : (
+                        <img src={editPostMediaUrl} alt="Edit preview" className="h-20 w-20 rounded-lg object-cover border border-stone-200 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1 text-xs">
+                        <div className="font-bold text-stone-800">Selected Media Preview</div>
+                        <div className="text-stone-400 truncate font-mono mt-0.5">{editPostMediaUrl}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {editingPost.platform === "facebook" && (
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                        Website Link URL (Optional, for Text + Link posts)
+                      </label>
+                      <input
+                        type="url"
+                        value={editPostLink}
+                        onChange={(e) => setEditPostLink(e.target.value)}
+                        placeholder="https://www.ravishingarthub.com/courses"
+                        className="w-full p-2.5 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-xs text-stone-800"
+                      />
+                    </div>
+                  )}
+
+                  <label className="flex items-start gap-2.5 text-xs text-stone-700 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={editDeletePrevious}
+                      onChange={(e) => setEditDeletePrevious(e.target.checked)}
+                      className="mt-0.5 accent-[#c4431d]"
+                    />
+                    <span>
+                      <strong>Automatically delete old post</strong> after the updated version publishes cleanly (uncheck to keep both posts).
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {editingPost.platform === "facebook" && editPostMode === "caption" && (
+                <p className="text-[11px] text-stone-500">
+                  Caption-only edit updates this post directly in-place on Facebook and keeps all existing likes, comments, and shares. Switch to <strong>Edit Media / Link & Replace</strong> above if you want to change the image, video, or link.
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-stone-200">
                 <button
                   type="button"
-                  onClick={() => setEditingPost(null)}
+                  onClick={closeEditPostModal}
                   className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  disabled={isSavingPostEdit || !editPostMessage.trim()}
+                  disabled={
+                    isSavingPostEdit ||
+                    isUploadingEditMedia ||
+                    !editPostMessage.trim() ||
+                    (editingPost.platform === "instagram" && editPostMode === "republish" && !editPostMediaUrl.trim())
+                  }
                   onClick={handleSavePostEdit}
                   className="px-5 py-2 rounded-xl bg-[#c4431d] hover:bg-[#a83514] text-white text-xs font-bold disabled:opacity-50 transition cursor-pointer inline-flex items-center gap-1.5"
                 >
                   {isSavingPostEdit && <Loader2 size={13} className="animate-spin" />}
-                  <span>{isSavingPostEdit ? "Saving..." : "Save Changes"}</span>
+                  <span>
+                    {isSavingPostEdit
+                      ? "Saving..."
+                      : editPostMode === "caption"
+                      ? "Save Caption"
+                      : editDeletePrevious
+                      ? "Publish Update & Replace Old"
+                      : "Publish Updated Copy"}
+                  </span>
                 </button>
               </div>
             </div>
