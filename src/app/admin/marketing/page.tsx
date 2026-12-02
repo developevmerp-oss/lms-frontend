@@ -1314,6 +1314,15 @@ export default function AdminMarketingPage() {
                                 </button>
                                 <button
                                   type="button"
+                                  onClick={() => handleCopyPostToComposer(post)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition cursor-pointer"
+                                  title="Clone post text and media into Composer to repost with a new image or link"
+                                >
+                                  <Copy size={12} />
+                                  <span>Clone</span>
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => handleDeleteFacebookPost(post)}
                                   disabled={deletingPostId === post.id}
                                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition cursor-pointer disabled:opacity-50"
@@ -2007,6 +2016,10 @@ export default function AdminMarketingPage() {
                 className="w-full p-3.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-[#c4431d] text-sm text-stone-900"
                 placeholder="Update Facebook post caption..."
               />
+
+              <p className="text-[11px] text-stone-500">
+                Meta only allows editing post text/caption after publishing. To change the image or link, click <strong>Clone</strong> on the post card to upload new media and repost.
+              </p>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
