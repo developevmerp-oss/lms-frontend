@@ -305,6 +305,146 @@ function createPinBadgeTexture(num: string, color: string): THREE.CanvasTexture 
   return texture;
 }
 
+/** High-resolution 3D highway billboard texture (number badge + milestone title) */
+function createMilestoneBillboardTexture(
+  num: string,
+  title: string,
+  color: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 340;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const pad = 16;
+  const boxW = canvas.width - pad * 2;
+  const boxH = canvas.height - pad * 2;
+  const r = 44;
+
+  const drawRoundedRect = (x: number, y: number, w: number, h: number, radius: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  };
+
+  // Outer dark metallic bezel
+  drawRoundedRect(pad, pad, boxW, boxH, r);
+  ctx.fillStyle = "#161d2e";
+  ctx.fill();
+
+  // Inner rich dark navy face
+  const innerPad = 24;
+  const innerW = canvas.width - innerPad * 2;
+  const innerH = canvas.height - innerPad * 2;
+  drawRoundedRect(innerPad, innerPad, innerW, innerH, 32);
+  ctx.fillStyle = "#070b18";
+  ctx.fill();
+
+  // Vibrant ambient radial glow behind left badge + title
+  const radialGlow = ctx.createRadialGradient(
+    innerPad + 160,
+    innerPad + innerH / 2,
+    20,
+    innerPad + 320,
+    innerPad + innerH / 2,
+    560
+  );
+  radialGlow.addColorStop(0, `${color}45`);
+  radialGlow.addColorStop(0.5, `${accentHex}1c`);
+  radialGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  drawRoundedRect(innerPad, innerPad, innerW, innerH, 32);
+  ctx.fillStyle = radialGlow;
+  ctx.fill();
+
+  // Top spotlight sheen gradient
+  const grad = ctx.createLinearGradient(0, innerPad, 0, innerPad + innerH);
+  grad.addColorStop(0, "rgba(255, 240, 200, 0.16)");
+  grad.addColorStop(0.45, "rgba(255, 255, 255, 0.02)");
+  grad.addColorStop(1, "rgba(0, 0, 0, 0.15)");
+  drawRoundedRect(innerPad, innerPad, innerW, innerH, 32);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Vibrant glowing neon border line
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 24;
+  drawRoundedRect(innerPad + 10, innerPad + 10, innerW - 20, innerH - 20, 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp inner highlight border
+  drawRoundedRect(innerPad + 10, innerPad + 10, innerW - 20, innerH - 20, 24);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Left vibrant number badge box
+  const badgeSize = 152;
+  const badgeX = innerPad + 42;
+  const badgeY = innerPad + (innerH - badgeSize) / 2;
+  const badgeGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeSize, badgeY + badgeSize);
+  badgeGrad.addColorStop(0, color);
+  badgeGrad.addColorStop(1, accentHex);
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 18;
+  drawRoundedRect(badgeX, badgeY, badgeSize, badgeSize, 28);
+  ctx.fillStyle = badgeGrad;
+  ctx.fill();
+  ctx.restore();
+
+  drawRoundedRect(badgeX, badgeY, badgeSize, badgeSize, 28);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 68px 'Inter', system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(num, badgeX + badgeSize / 2, badgeY + badgeSize / 2 + 2);
+
+  // Right milestone title (crisp pure white + subtle shadow)
+  const textX = badgeX + badgeSize + 44;
+  const maxTextWidth = innerPad + innerW - 50 - textX;
+  const textY = innerPad + innerH / 2 + 2;
+  let fontSize = 70;
+  const upperTitle = title.toUpperCase();
+  while (fontSize > 34) {
+    ctx.font = `900 ${fontSize}px 'Inter', system-ui, -apple-system, sans-serif`;
+    if (ctx.measureText(upperTitle).width <= maxTextWidth) break;
+    fontSize -= 2;
+  }
+
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(upperTitle, textX, textY, maxTextWidth);
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 // ─────────────────────────────────────────────────────────────
 // 3. SYNTHESIZED AUDIO AMBIANCE (Web Audio API)
 // ─────────────────────────────────────────────────────────────
@@ -696,85 +836,104 @@ export default function WindingRoadSec() {
       scene.add(rightPost);
     }
 
-    // 8. Milestones & Turn Points (8 Floating 3D Map Markers)
+    // 8. Milestones & Turn Points (8 Big Grounded 3D Highway Billboards)
     const pinGroups: THREE.Group[] = [];
     const beaconRings: THREE.Mesh[] = [];
 
     ROAD_MILESTONES.forEach((ms) => {
-      const pinGroup = new THREE.Group();
-
       const apexPt = splineCurve.getPointAt(ms.t);
       const tangent = splineCurve.getTangentAt(ms.t).normalize();
       const lateral = new THREE.Vector3().crossVectors(tangent, new THREE.Vector3(0, 1, 0)).normalize();
 
-      // Offset pin onto the turn apex shoulder (4.8m from center)
       const isRight = ms.turnDirection === "right";
-      const shoulderOffset = isRight ? 4.8 : -4.8;
-      const pinBasePos = apexPt.clone().add(lateral.clone().multiplyScalar(shoulderOffset));
-
-      pinGroup.position.set(pinBasePos.x, pinBasePos.y + 2.5, pinBasePos.z);
-
       const pinColor = new THREE.Color(ms.color);
 
-      // Pin Head (Smooth Sphere)
-      const headGeo = new THREE.SphereGeometry(0.75, 32, 24);
-      const pinMat = new THREE.MeshStandardMaterial({
+      // ── Big Grounded 3D Highway Billboard on Turn Shoulder ──
+      const billboardGroup = new THREE.Group();
+      const boardOffset = isRight ? 7.4 : -7.4;
+      const boardBasePos = apexPt
+        .clone()
+        .add(lateral.clone().multiplyScalar(boardOffset))
+        .add(tangent.clone().multiplyScalar(0.8));
+      billboardGroup.position.set(boardBasePos.x, apexPt.y, boardBasePos.z);
+
+      // Angle billboard cleanly toward approaching driver on the road
+      const lookPoint = apexPt.clone().sub(tangent.clone().multiplyScalar(20));
+      billboardGroup.lookAt(lookPoint.x, apexPt.y, lookPoint.z);
+
+      // Two metallic support pillars + glowing base pads
+      const pillarMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        metalness: 0.78,
+        roughness: 0.28,
+      });
+      const baseGlowMat = new THREE.MeshStandardMaterial({
         color: pinColor,
-        roughness: 0.25,
-        metalness: 0.55,
         emissive: pinColor,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
       });
-      const headMesh = new THREE.Mesh(headGeo, pinMat);
-      headMesh.position.y = 0.45;
-      pinGroup.add(headMesh);
+      [-2.6, 2.6].forEach((px) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.9, 0.28), pillarMat);
+        pillar.position.set(px, 0.95, -0.05);
+        billboardGroup.add(pillar);
 
-      // Pin Needle (Inverted Tapered Cone pointing down to road)
-      const coneGeo = new THREE.ConeGeometry(0.72, 1.45, 32);
-      const coneMesh = new THREE.Mesh(coneGeo, pinMat);
-      coneMesh.rotation.x = Math.PI;
-      coneMesh.position.y = -0.3;
-      pinGroup.add(coneMesh);
+        const basePad = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.56), baseGlowMat);
+        basePad.position.set(px, 0.07, -0.05);
+        billboardGroup.add(basePad);
+      });
 
-      // Inner Circular Milestone Number Emblem (1 to 8)
-      const discGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.12, 32);
-      const discTexture = createPinBadgeTexture(ms.number, ms.color);
-      const discMatFront = new THREE.MeshBasicMaterial({ map: discTexture });
-      const discMatSide = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8 });
-      const discMesh = new THREE.Mesh(discGeo, [discMatSide, discMatFront, discMatFront]);
-      discMesh.rotation.x = Math.PI / 2;
-      discMesh.position.set(0, 0.45, 0);
-      pinGroup.add(discMesh);
+      // 3D Billboard Backing Housing
+      const frameMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(9.0, 2.48, 0.28),
+        new THREE.MeshStandardMaterial({
+          color: 0x161f33,
+          metalness: 0.7,
+          roughness: 0.32,
+        })
+      );
+      frameMesh.position.set(0, 3.05, -0.06);
+      billboardGroup.add(frameMesh);
 
-      // Vertical Ground Beacon Laser Pillar
-      const beamGeo = new THREE.CylinderGeometry(0.04, 0.12, 2.5, 16);
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: pinColor,
+      // Billboard Front Face (rounded dark face + neon border + number + title)
+      const billboardTex = createMilestoneBillboardTexture(
+        ms.number,
+        ms.title,
+        ms.color,
+        ms.accentHex
+      );
+      const billboardMat = new THREE.MeshBasicMaterial({
+        map: billboardTex,
         transparent: true,
-        opacity: 0.45,
-        depthWrite: false,
-      });
-      const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-      beamMesh.position.set(0, -1.25, 0);
-      pinGroup.add(beamMesh);
-
-      // Concentric Beacon Ring on Asphalt Shoulder
-      const ringGeo = new THREE.RingGeometry(0.35, 1.1, 32);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: pinColor,
         side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.8,
-        depthWrite: false,
+        toneMapped: false,
       });
-      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-      ringMesh.rotation.x = -Math.PI / 2;
-      ringMesh.position.set(pinBasePos.x, pinBasePos.y + 0.06, pinBasePos.z);
-      scene.add(ringMesh);
-      beaconRings.push(ringMesh);
+      const billboardFace = new THREE.Mesh(new THREE.PlaneGeometry(8.85, 2.38), billboardMat);
+      billboardFace.position.set(0, 3.05, 0.1);
+      billboardGroup.add(billboardFace);
 
-      scene.add(pinGroup);
-      pinGroups.push(pinGroup);
+      // Three Overhead Spotlight Fixtures on Top of Billboard
+      const hoodMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        metalness: 0.72,
+        roughness: 0.3,
+      });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      [-2.6, 0, 2.6].forEach((lx) => {
+        const stem = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.2, 0.09), hoodMat);
+        stem.position.set(lx, 4.35, 0.02);
+        billboardGroup.add(stem);
+
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.36), hoodMat);
+        hood.position.set(lx, 4.46, 0.16);
+        billboardGroup.add(hood);
+
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.045, 0.2), bulbMat);
+        bulb.position.set(lx, 4.4, 0.18);
+        billboardGroup.add(bulb);
+      });
+
+      scene.add(billboardGroup);
     });
 
     pinMeshesRef.current = pinGroups;
@@ -1124,14 +1283,14 @@ export default function WindingRoadSec() {
   const checkCelebration = useCallback(
     (p: number, _closestIdx?: number) => {
       // Trigger party poppers when reaching the road end after milestone 8
-      if (p >= 0.96) {
+      if (p >= 0.85) {
         if (!popperFiredRef.current) {
           popperFiredRef.current = true;
           setTimeout(() => {
             triggerPartyPoppers();
           }, 80);
         }
-      } else if (p < 0.93) {
+      } else if (p < 0.82) {
         // Reset so traveling forward to road end again fires poppers
         popperFiredRef.current = false;
       }
@@ -1154,7 +1313,7 @@ export default function WindingRoadSec() {
         id: "road-scroll-trigger",
         trigger: container,
         start: "top top",
-        end: () => (window.innerWidth < 768 ? "+=3200" : "+=4200"),
+        end: () => (window.innerWidth < 768 ? "+=3800" : "+=5000"),
         pin: true,
         pinSpacing: true,
         scrub: 0.65,
@@ -1163,7 +1322,9 @@ export default function WindingRoadSec() {
         preventOverlaps: true,
         onUpdate: (self) => {
           const p = self.progress;
-          progressProxy.current.value = p;
+          // Complete 3D road journey by 85% scroll so 85%->100% keeps the celebration pinned cleanly
+          const roadP = Math.min(p / 0.85, 1);
+          progressProxy.current.value = roadP;
           setScrollProgress(p);
 
           // Update walking speed readout dynamically
@@ -1182,15 +1343,15 @@ export default function WindingRoadSec() {
           let closestIdx = 0;
           let minDiff = 999;
           ROAD_MILESTONES.forEach((ms, idx) => {
-            const diff = Math.abs(p - ms.t);
+            const diff = Math.abs(roadP - ms.t);
             if (diff < minDiff) {
               minDiff = diff;
               closestIdx = idx;
             }
           });
 
-          // Ensure Milestone 8 stays active through the finish line (p >= 0.88)
-          if (p >= 0.88) {
+          // Ensure Milestone 8 stays active through the finish line (roadP >= 0.88)
+          if (roadP >= 0.88) {
             closestIdx = 7;
           }
 
@@ -1285,7 +1446,7 @@ export default function WindingRoadSec() {
       (t) => t.vars.trigger === containerRef.current
     );
     if (st) {
-      const targetScroll = st.start + targetMs.t * (st.end - st.start);
+      const targetScroll = st.start + (targetMs.t * 0.85) * (st.end - st.start);
       window.scrollTo({
         top: targetScroll,
         behavior: "smooth",
@@ -1330,18 +1491,19 @@ export default function WindingRoadSec() {
 
 
   const activeMilestone = ROAD_MILESTONES[activeMilestoneIndex];
-  const isAtRoadEnd = scrollProgress >= 0.96;
+  const isAtRoadEnd = scrollProgress >= 0.85;
 
   // Proximity factor (Guarantees Milestone 8 stays 100% visible at the end of the journey)
   const milestoneProximity = useMemo(() => {
     if (!activeMilestone) return 1;
-    if (activeMilestone.id === 8 && scrollProgress >= 0.85) {
+    const roadP = Math.min(scrollProgress / 0.85, 1);
+    if (activeMilestone.id === 8 && roadP >= 0.85) {
       return 1.0;
     }
-    if (activeMilestone.id === 1 && scrollProgress <= 0.12) {
+    if (activeMilestone.id === 1 && roadP <= 0.12) {
       return 1.0;
     }
-    const diff = Math.abs(scrollProgress - activeMilestone.t);
+    const diff = Math.abs(roadP - activeMilestone.t);
     if (diff > 0.09) return 0.45;
     return THREE.MathUtils.clamp(1.0 - diff * 7, 0.55, 1.0);
   }, [scrollProgress, activeMilestone]);
@@ -1446,7 +1608,7 @@ export default function WindingRoadSec() {
         </button>
       </div> */}
 
-      {/* ─── Active Typographic Milestone Card (NUMBER AND TITLE ONLY - Hidden at Road End) ─── */}
+      {/* ─── Active Typographic Milestone Card commented out per user request (title shown on 3D pin billboard) ───
       <AnimatePresence>
         {!isAtRoadEnd && (
           <motion.div
@@ -1463,7 +1625,6 @@ export default function WindingRoadSec() {
               }}
               className="pointer-events-none w-full max-w-lg bg-slate-950/92 backdrop-blur-2xl border border-slate-800/90 rounded-3xl p-4 sm:p-6 shadow-2xl shadow-black/90 transition-all duration-300 relative overflow-hidden"
             >
-              {/* 1. Dynamic Border Flare when Milestone Changes */}
               <motion.div
                 key={`border-glow-${activeMilestone.id}`}
                 initial={{ opacity: 0.95, scale: 1.02 }}
@@ -1476,7 +1637,6 @@ export default function WindingRoadSec() {
                 }}
               />
 
-              {/* 2. Luminous Shimmer / Light Sweep Flash across Card Surface */}
               <motion.div
                 key={`shimmer-${activeMilestone.id}`}
                 initial={{ x: "-120%", opacity: 0.7 }}
@@ -1485,7 +1645,6 @@ export default function WindingRoadSec() {
                 className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12"
               />
 
-              {/* 3. Ambient Color Blob in Background */}
               <motion.div
                 key={`ambient-${activeMilestone.id}`}
                 initial={{ opacity: 0, scale: 0.7 }}
@@ -1495,7 +1654,6 @@ export default function WindingRoadSec() {
                 style={{ backgroundColor: activeMilestone.color }}
               />
 
-              {/* 4. Animated Content: ONLY NUMBER AND TITLE */}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeMilestone.id}
@@ -1505,7 +1663,6 @@ export default function WindingRoadSec() {
                   transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                   className="relative z-10 flex items-center justify-start sm:justify-center gap-3.5 sm:gap-5"
                 >
-                  {/* Milestone Number Badge */}
                   <motion.div
                     key={`num-badge-${activeMilestone.id}`}
                     initial={{ scale: 0.45, rotate: -15, opacity: 0 }}
@@ -1521,7 +1678,6 @@ export default function WindingRoadSec() {
                     {activeMilestone.number}
                   </motion.div>
 
-                  {/* Milestone Title Only */}
                   <div className="text-left min-w-0">
                     <h3 className="text-lg sm:text-2xl md:text-3xl font-black text-white tracking-tight uppercase leading-tight drop-shadow-md truncate sm:whitespace-normal">
                       {activeMilestone.title}
@@ -1533,6 +1689,7 @@ export default function WindingRoadSec() {
           </motion.div>
         )}
       </AnimatePresence>
+      */}
 
       {/* ─── Road End Celebration (Centered, Open / Not in Card, Big Trophy, 7 Outcomes) ─── */}
       <AnimatePresence>
@@ -1610,7 +1767,7 @@ export default function WindingRoadSec() {
               </motion.div>
 
               {/* 4. Blast Again Button with Colorful Party Popper Icon */}
-              <motion.button
+              {/* <motion.button 
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.5, duration: 0.3 }}
@@ -1620,10 +1777,10 @@ export default function WindingRoadSec() {
                 className="mt-6 sm:mt-7 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-orange-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-orange-500/40 hover:scale-105 active:scale-95 transition-all cursor-pointer border border-amber-300"
               >
                 <span className="text-base">🎉</span>
-                {/* <PartyPopper size={16} className="text-slate-950" /> */}
+                 <PartyPopper size={16} className="text-slate-950" />
                 <span>Blast Poppers Again</span>
                 <span className="text-base">🎉</span>
-              </motion.button>
+              </motion.button>*/}
             </div>
           </motion.div>
         )}
