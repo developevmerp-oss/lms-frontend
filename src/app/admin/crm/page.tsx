@@ -203,6 +203,28 @@ export default function AdminCrmPage() {
   const [todayFollowUps, setTodayFollowUps] = useState<any[]>([]);
   const [overdueFollowUps, setOverdueFollowUps] = useState<any[]>([]);
 
+  // WhatsApp Two-Way Inbox State
+  const [waThread, setWaThread] = useState<{
+    phoneNumber: string | null;
+    consentStatus: string;
+    windowOpen: boolean;
+    lastInboundAt: string | null;
+    messages: any[];
+  } | null>(null);
+  const [waLoading, setWaLoading] = useState(false);
+  const [waReplyMode, setWaReplyMode] = useState<"text" | "template">("template");
+  const [waMessageText, setWaMessageText] = useState("");
+  const [waTemplateName, setWaTemplateName] = useState("hello_world");
+  const [waTemplateLang, setWaTemplateLang] = useState("en_US");
+  const [waTemplateParams, setWaTemplateParams] = useState("");
+  const [waSending, setWaSending] = useState(false);
+  const [waFeedback, setWaFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [waTemplatesData, setWaTemplatesData] = useState<{
+    wabaConfigured: boolean;
+    metaTemplates: any[];
+    recommendedBlueprints: any[];
+  } | null>(null);
+
   // Fetch Dashboard Stats
   const fetchStats = useCallback(async () => {
     if (!token) return;
@@ -302,9 +324,87 @@ export default function AdminCrmPage() {
     fetchLeads();
   }, [fetchLeads]);
 
+  const fetchWhatsAppThread = async (leadId: string) => {
+    if (!token || !leadId) return;
+    setWaLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/whatsapp/admin/thread?leadId=${encodeURIComponent(leadId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setWaThread(json.data);
+        setWaReplyMode(json.data.windowOpen ? "text" : "template");
+      }
+    } catch (err) {
+      console.error("Failed to fetch WhatsApp thread:", err);
+    } finally {
+      setWaLoading(false);
+    }
+  };
+
+  const fetchWhatsAppTemplates = async () => {
+    if (!token || waTemplatesData) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/whatsapp/admin/templates`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setWaTemplatesData(json.data);
+      }
+    } catch {
+      // Non-fatal
+    }
+  };
+
+  const handleSendWhatsAppReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !selectedLeadId || !leadDetail?.phone) return;
+    setWaSending(true);
+    setWaFeedback(null);
+    try {
+      const paramsArray = waTemplateParams
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      const res = await fetch(`${API_BASE_URL}/whatsapp/admin/reply`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          leadId: selectedLeadId,
+          phoneNumber: leadDetail.phone,
+          mode: waReplyMode,
+          message: waReplyMode === "text" ? waMessageText.trim() : undefined,
+          templateName: waReplyMode === "template" ? waTemplateName.trim() : undefined,
+          templateLanguage: waReplyMode === "template" ? waTemplateLang.trim() || "en_US" : undefined,
+          bodyParams: waReplyMode === "template" ? paramsArray : undefined,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setWaFeedback({ type: "success", text: json.message || "WhatsApp message queued!" });
+        if (waReplyMode === "text") setWaMessageText("");
+        await fetchWhatsAppThread(selectedLeadId);
+        openLeadDrawer(selectedLeadId);
+      } else {
+        setWaFeedback({ type: "error", text: json.message || "Failed to send WhatsApp message." });
+      }
+    } catch (err: any) {
+      setWaFeedback({ type: "error", text: err?.message || "Network error sending WhatsApp reply." });
+    } finally {
+      setWaSending(false);
+    }
+  };
+
   // Lead Details
   const openLeadDrawer = async (id: string) => {
     setSelectedLeadId(id);
+    setWaFeedback(null);
     setDetailLoading(true);
     try {
       const res = await fetch(`${API_BASE_URL}/admin/crm/leads/${id}`, {
@@ -319,11 +419,15 @@ export default function AdminCrmPage() {
     } finally {
       setDetailLoading(false);
     }
+    fetchWhatsAppThread(id);
+    fetchWhatsAppTemplates();
   };
 
   const closeLeadDrawer = () => {
     setSelectedLeadId(null);
     setLeadDetail(null);
+    setWaThread(null);
+    setWaFeedback(null);
   };
 
   // Sync Webinar Leads to CRM
@@ -1349,6 +1453,204 @@ export default function AdminCrmPage() {
                     <Calendar size={13} />
                     <span>Schedule Follow-up</span>
                   </button>
+                </div>
+
+                {/* Two-Way WhatsApp Conversation Inbox & Direct Reply */}
+                <div className="p-4 bg-[#faf8f5] border border-[#ecdccb] rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare size={15} className="text-emerald-600" />
+                      <h4 className="text-xs font-bold text-stone-900 uppercase tracking-wider">
+                        WhatsApp Inbox &amp; AI Replies
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {waThread?.windowOpen ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                          24h Window Open
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                          Outside 24h (Template)
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => selectedLeadId && fetchWhatsAppThread(selectedLeadId)}
+                        className="p-1 text-stone-500 hover:text-stone-900 rounded hover:bg-stone-200/60"
+                        title="Refresh WhatsApp Thread"
+                      >
+                        <RefreshCw size={12} className={waLoading ? "animate-spin" : ""} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {!leadDetail.phone ? (
+                    <p className="text-xs text-stone-500 italic">
+                      Add a valid phone number to this lead to view or send WhatsApp messages.
+                    </p>
+                  ) : (
+                    <>
+                      {/* Conversation Thread */}
+                      <div className="max-h-56 overflow-y-auto space-y-2 p-2.5 bg-white rounded-xl border border-stone-200">
+                        {waLoading && (!waThread || waThread.messages.length === 0) ? (
+                          <div className="py-4 text-center text-xs text-stone-400">Loading messages...</div>
+                        ) : !waThread || waThread.messages.length === 0 ? (
+                          <div className="py-4 text-center text-xs text-stone-400">
+                            No WhatsApp messages recorded yet for {leadDetail.phone}.
+                          </div>
+                        ) : (
+                          waThread.messages.map((m: any) => {
+                            const isInbound = m.direction === "INBOUND";
+                            return (
+                              <div key={m.id} className={`flex flex-col ${isInbound ? "items-start" : "items-end"}`}>
+                                <div
+                                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs whitespace-pre-wrap break-words ${
+                                    isInbound
+                                      ? "bg-stone-100 text-stone-900 rounded-tl-xs"
+                                      : m.senderType === "AI_BOT"
+                                      ? "bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-tr-xs"
+                                      : "bg-[#c4431d] text-white rounded-tr-xs"
+                                  }`}
+                                >
+                                  <div className="text-[10px] font-bold opacity-75 mb-0.5 flex items-center gap-1.5">
+                                    <span>
+                                      {isInbound
+                                        ? leadDetail.fullName || "Lead"
+                                        : m.senderType === "AI_BOT"
+                                        ? "AI Counselor"
+                                        : m.senderType === "ADMIN"
+                                        ? "Admin"
+                                        : "Automated"}
+                                    </span>
+                                    {!isInbound && m.status && (
+                                      <span className="uppercase opacity-75">• {m.status}</span>
+                                    )}
+                                  </div>
+                                  <div>{m.body}</div>
+                                </div>
+                                <span className="text-[10px] text-stone-400 mt-0.5 px-1">
+                                  {m.createdAt ? new Date(m.createdAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : ""}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {waFeedback && (
+                        <div
+                          className={`p-2 rounded-xl text-xs font-semibold ${
+                            waFeedback.type === "success"
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              : "bg-rose-50 text-rose-800 border border-rose-200"
+                          }`}
+                        >
+                          {waFeedback.text}
+                        </div>
+                      )}
+
+                      {/* Reply / Template Form */}
+                      <form onSubmit={handleSendWhatsAppReply} className="space-y-2">
+                        <div className="flex gap-1.5 p-1 bg-stone-200/70 rounded-xl text-[11px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setWaReplyMode("template")}
+                            className={`flex-1 py-1 rounded-lg transition cursor-pointer ${
+                              waReplyMode === "template" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+                            }`}
+                          >
+                            Meta Template (Anytime)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setWaReplyMode("text")}
+                            className={`flex-1 py-1 rounded-lg transition cursor-pointer ${
+                              waReplyMode === "text" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+                            }`}
+                          >
+                            Free Text (Within 24h)
+                          </button>
+                        </div>
+
+                        {waReplyMode === "text" ? (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={waMessageText}
+                              onChange={(e) => setWaMessageText(e.target.value)}
+                              placeholder={
+                                waThread?.windowOpen
+                                  ? "Reply on WhatsApp..."
+                                  : "Note: Meta only delivers free text if lead messaged within 24h..."
+                              }
+                              className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#c4431d]"
+                            />
+                            <button
+                              type="submit"
+                              disabled={waSending || !waMessageText.trim()}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {waSending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                              <span>Send</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="col-span-2">
+                                <select
+                                  value={waTemplateName}
+                                  onChange={(e) => setWaTemplateName(e.target.value)}
+                                  className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-semibold text-stone-800"
+                                >
+                                  <option value="hello_world">hello_world (Meta Default)</option>
+                                  {(waTemplatesData?.metaTemplates || []).map((t: any) => (
+                                    <option key={t.id || t.name} value={t.name}>
+                                      {t.name} ({t.status})
+                                    </option>
+                                  ))}
+                                  {(waTemplatesData?.recommendedBlueprints || []).map((bp: any) => {
+                                    const tplVal = bp.configuredName || bp.recommendedName;
+                                    return (
+                                      <option key={bp.key} value={tplVal}>
+                                        {tplVal} ({bp.configuredName ? "Configured" : "Blueprint"})
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                              </div>
+                              <input
+                                type="text"
+                                value={waTemplateLang}
+                                onChange={(e) => setWaTemplateLang(e.target.value)}
+                                placeholder="en_US"
+                                className="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-mono text-stone-700"
+                                title="Template language code (e.g. en_US or en)"
+                              />
+                            </div>
+                            {waTemplateName !== "hello_world" && (
+                              <input
+                                type="text"
+                                value={waTemplateParams}
+                                onChange={(e) => setWaTemplateParams(e.target.value)}
+                                placeholder={`Body variables comma-separated (e.g. ${leadDetail.fullName}, Resin Art)`}
+                                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs"
+                              />
+                            )}
+                            <button
+                              type="submit"
+                              disabled={waSending || !waTemplateName.trim()}
+                              className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              {waSending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                              <span>{waSending ? "Sending..." : "Send WhatsApp Template"}</span>
+                            </button>
+                          </div>
+                        )}
+                      </form>
+                    </>
+                  )}
                 </div>
 
                 {/* Scheduled Follow-ups List */}

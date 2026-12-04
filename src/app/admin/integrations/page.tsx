@@ -32,7 +32,16 @@ interface IntegrationHealth {
   instagram: { status: string; apiVersion: string; twoStepPublishing: string };
   meta_lead_ads: { status: string; webhookRoute: string; leadsIngested: number; deduplication: string };
   meta_marketing: { status: string; apiVersion: string; adAccountIdConfigured: boolean; safetyGuard: string };
-  google_ads: { status: string; note: string };
+  google_ads: {
+    status: string;
+    apiVersion?: string;
+    developerTokenConfigured?: boolean;
+    oauthConfigured?: boolean;
+    customerIdConfigured?: boolean;
+    loginCustomerIdConfigured?: boolean;
+    missingFields?: string[];
+    note: string;
+  };
   system_health: { lastSync: string; webhookSecurity: string; failedJobs: number };
 }
 
@@ -362,19 +371,35 @@ export default function AdminIntegrationsPage() {
             <div className="space-y-2 text-xs text-stone-600 border-t border-stone-100 pt-3">
               <div className="flex justify-between">
                 <span>Integration State:</span>
-                <span className="text-amber-700 font-semibold">Configuration Required</span>
+                <span className={`font-semibold ${health?.google_ads?.status === "Connected" ? "text-emerald-700" : "text-amber-700"}`}>
+                  {health?.google_ads?.status || "Configuration Required"}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Developer Token:</span>
-                <span className="text-stone-500">Pending Setup</span>
+                <span className={health?.google_ads?.developerTokenConfigured ? "text-emerald-700 font-semibold" : "text-stone-500"}>
+                  {health?.google_ads?.developerTokenConfigured ? "Configured" : "Pending Setup"}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>OAuth Refresh Token:</span>
-                <span className="text-stone-500">Not Configured</span>
+                <span className={health?.google_ads?.oauthConfigured ? "text-emerald-700 font-semibold" : "text-stone-500"}>
+                  {health?.google_ads?.oauthConfigured ? "Configured" : "Not Configured"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Customer ID:</span>
+                <span className={health?.google_ads?.customerIdConfigured ? "text-emerald-700 font-semibold" : "text-stone-500"}>
+                  {health?.google_ads?.customerIdConfigured ? "Configured" : "Not Configured"}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Reporting Mode:</span>
-                <span className="text-stone-700 italic">Draft & Local Hybrid</span>
+                <span className="text-stone-700 italic">
+                  {health?.google_ads?.status === "Connected"
+                    ? `Live REST API (${health?.google_ads?.apiVersion || "v26"})`
+                    : "Draft & Local Hybrid"}
+                </span>
               </div>
             </div>
           </div>

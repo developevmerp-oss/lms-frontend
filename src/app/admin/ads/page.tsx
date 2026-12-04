@@ -37,9 +37,13 @@ interface Campaign {
 
 interface AdsData {
   isLiveConnected?: boolean;
+  isGoogleLiveConnected?: boolean;
   source?: string;
   metaAdAccountId?: string;
+  googleCustomerId?: string;
   diagnostics?: string;
+  googleAdsStatus?: "CONNECTED" | "CONFIGURATION_REQUIRED" | "NOT_CONFIGURED";
+  googleAdsDiagnostics?: string;
   totalSpentInr: number;
   totalImpressions: number;
   totalClicks: number;
@@ -165,27 +169,55 @@ export default function AdminAdsPage() {
 
         {/* Connection Status & Live API Indicator */}
         {data && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white rounded-xl border border-stone-200 text-sm">
-            <div className="flex items-center gap-2.5">
-              <span
-                className={`w-3 h-3 rounded-full ${
-                  data.isLiveConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
-                }`}
-              />
-              <span className="font-semibold text-stone-900">
-                {data.isLiveConnected
-                  ? `Live Meta Marketing API Connected (Account: ${data.metaAdAccountId || "Configured"})`
-                  : "Ad Analytics Ledger & CRM Lead Attribution"}
-              </span>
-              <span className="text-xs px-2 py-0.5 rounded-md font-mono bg-stone-100 text-stone-600 border border-stone-200">
-                {data.source === "META_MARKETING_API" ? "Meta Graph API v21.0" : "CRM & Ad Attribution Engine"}
-              </span>
+          <div className="p-4 bg-white rounded-xl border border-stone-200 text-sm space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span
+                  className={`w-3 h-3 rounded-full ${
+                    data.isLiveConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
+                  }`}
+                />
+                <span className="font-semibold text-stone-900">
+                  {data.isLiveConnected
+                    ? `Live Meta Marketing API Connected (Account: ${data.metaAdAccountId || "Configured"})`
+                    : "Meta Ads: Local Attribution Fallback"}
+                </span>
+                <span className="text-xs px-2 py-0.5 rounded-md font-mono bg-stone-100 text-stone-600 border border-stone-200">
+                  {data.source === "META_AND_GOOGLE_API"
+                    ? "Meta + Google Live APIs"
+                    : data.source === "META_MARKETING_API"
+                    ? "Meta Marketing API v26.0"
+                    : data.source === "GOOGLE_ADS_API"
+                    ? "Google Ads API v26"
+                    : "CRM & Ad Attribution Engine"}
+                </span>
+              </div>
+              {data.diagnostics && (
+                <span className="text-xs text-stone-500 italic max-w-lg truncate" title={data.diagnostics}>
+                  {data.diagnostics}
+                </span>
+              )}
             </div>
-            {data.diagnostics && (
-              <span className="text-xs text-stone-500 italic max-w-lg truncate" title={data.diagnostics}>
-                {data.diagnostics}
-              </span>
-            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-stone-100">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    data.isGoogleLiveConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
+                  }`}
+                />
+                <span className="text-xs font-semibold text-stone-800">
+                  {data.isGoogleLiveConnected
+                    ? `Live Google Ads API Connected (Customer ID: ${data.googleCustomerId || "Configured"})`
+                    : "Google Ads API: Configuration Required"}
+                </span>
+              </div>
+              {data.googleAdsDiagnostics && (
+                <span className="text-xs text-stone-500 italic max-w-xl truncate" title={data.googleAdsDiagnostics}>
+                  {data.googleAdsDiagnostics}
+                </span>
+              )}
+            </div>
           </div>
         )}
 
@@ -252,8 +284,14 @@ export default function AdminAdsPage() {
                     <p className="text-xs text-stone-500">Lead Ads & Pixel Event Tracking</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
-                  Active
+                <span
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${
+                    data.isGoogleLiveConnected
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {data.isGoogleLiveConnected ? "Connected" : "Config Required"}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-4 pt-3 border-t border-stone-100 text-center">
@@ -283,8 +321,14 @@ export default function AdminAdsPage() {
                     <p className="text-xs text-stone-500">Search & Display Campaigns</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
-                  Active
+                <span
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${
+                    data.isGoogleLiveConnected
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {data.isGoogleLiveConnected ? "Connected" : "Config Required"}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-4 pt-3 border-t border-stone-100 text-center">
@@ -329,26 +373,34 @@ export default function AdminAdsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {data?.campaigns.map((camp) => (
-                  <tr key={camp.id} className="hover:bg-stone-50 transition">
-                    <td className="px-6 py-4 font-semibold text-stone-900">{camp.name}</td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-0.5 rounded text-xs font-semibold ${camp.platform === "facebook" ? "bg-blue-50 text-blue-700" : "bg-red-50 text-red-700"}`}>
-                        {camp.platform === "facebook" ? "Meta" : "Google"}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">₹{camp.budgetInr.toLocaleString("en-IN")}</td>
-                    <td className="px-6 py-4 font-semibold">₹{camp.spentInr.toLocaleString("en-IN")}</td>
-                    <td className="px-6 py-4">{camp.ctrPercent}%</td>
-                    <td className="px-6 py-4 font-bold text-[#c4431d]">{camp.conversions}</td>
-                    <td className="px-6 py-4">₹{camp.costPerConversionInr}</td>
-                    <td className="px-6 py-4">
-                      <span className="px-2 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {camp.status}
-                      </span>
+                {data?.campaigns && data.campaigns.length > 0 ? (
+                  data.campaigns.map((camp) => (
+                    <tr key={camp.id} className="hover:bg-stone-50 transition">
+                      <td className="px-6 py-4 font-semibold text-stone-900">{camp.name}</td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2 py-0.5 rounded text-xs font-semibold ${camp.platform === "facebook" ? "bg-blue-50 text-blue-700" : "bg-red-50 text-red-700"}`}>
+                          {camp.platform === "facebook" ? "Meta" : "Google"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">₹{camp.budgetInr.toLocaleString("en-IN")}</td>
+                      <td className="px-6 py-4 font-semibold">₹{camp.spentInr.toLocaleString("en-IN")}</td>
+                      <td className="px-6 py-4">{camp.ctrPercent}%</td>
+                      <td className="px-6 py-4 font-bold text-[#c4431d]">{camp.conversions}</td>
+                      <td className="px-6 py-4">₹{camp.costPerConversionInr}</td>
+                      <td className="px-6 py-4">
+                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {camp.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={8} className="px-6 py-8 text-center text-stone-400 text-xs">
+                      No campaigns found yet on your connected ad account(s). Use &ldquo;Propose Ad Draft&rdquo; to plan a campaign.
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
