@@ -258,7 +258,7 @@ export const MyCourses = ({
                 </div>
 
                 {/* Course Image */}
-                <div className="w-full h-24 sm:h-28 rounded-xl overflow-hidden bg-stone-100 mb-2.5 relative flex items-center justify-center border border-stone-200/60">
+                <div className="w-full aspect-video rounded-xl overflow-hidden bg-stone-100 mb-2.5 relative flex items-center justify-center border border-stone-200/60">
                   {course.image ? (
                     <img
                       src={course.image}

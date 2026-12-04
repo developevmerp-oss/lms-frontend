@@ -10,8 +10,51 @@ import { API_BASE_URL } from "@/config/api";
 import {
   Users, Search, SlidersHorizontal, ChevronDown, ChevronRight, X, Plus, Trash2, CheckCircle2,
   Circle, Star, Edit3, Trophy, Flame, IndianRupee, BookOpen, Save, UserPlus, Eye, EyeOff, Send, AlertTriangle, Loader2,
-  ExternalLink
+  ExternalLink, AlertCircle
 } from "lucide-react";
+import { useForm, type FieldErrors } from "react-hook-form";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as Yup from "yup";
+
+type AddStudentFormData = {
+  name: string;
+  city?: string;
+  email: string;
+  phone?: string;
+  password: string;
+};
+
+const addStudentSchema: Yup.ObjectSchema<AddStudentFormData> = Yup.object().shape({
+  name: Yup.string()
+    .trim()
+    .required("Full name is required")
+    .matches(/^[a-zA-Z\s]+$/, "Only alphabets are allowed in name")
+    .min(2, "Name must be at least 2 characters"),
+  city: Yup.string().trim().optional(),
+  email: Yup.string()
+    .trim()
+    .required("Email address is required")
+    .matches(
+      /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
+      "Please enter a valid email address (e.g. name@example.com)"
+    ),
+  phone: Yup.string()
+    .trim()
+    .optional()
+    .test(
+      "digits-only",
+      "Phone number must contain only numbers",
+      (val) => !val || /^\d+$/.test(val.replace(/\s+/g, ""))
+    )
+    .test(
+      "ten-digits",
+      "Phone number must be exactly 10 digits",
+      (val) => !val || val.replace(/\s+/g, "").length === 10
+    ),
+  password: Yup.string()
+    .required("Password is required")
+    .min(6, "Password must be at least 6 characters"),
+});
 
 interface Student {
   id: string;
@@ -93,6 +136,10 @@ export default function AdminStudents() {
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchStudents = useCallback(async (pg = 1, search = searchQuery, level = levelFilter) => {
+    if (!effectiveToken) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://ravishingarthub.com';
@@ -104,6 +151,10 @@ export default function AdminStudents() {
       // statusFilter & lastActivityFilter are client-side via lastLoginAt since backend
       // doesn't have those columns; search + level are server-side
       const res = await fetch(url.toString(), { headers });
+      if (!res.ok) {
+        setIsLoading(false);
+        return;
+      }
       const data = await res.json();
       if (data && Array.isArray(data.data)) {
         setStudents(data.data);
@@ -111,34 +162,48 @@ export default function AdminStudents() {
         setTotalPages(data.totalPages ?? 1);
         setPage(pg);
       }
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.warn('Unable to reach students API:', err);
+    }
     setIsLoading(false);
-  }, [API, token, searchQuery, levelFilter]); // eslint-disable-line
+  }, [API, token, effectiveToken, searchQuery, levelFilter]); // eslint-disable-line
 
   const fetchAllCourses = async () => {
+    if (!effectiveToken) return;
     try {
       const res = await fetch(`${API}/courses`, { headers });
+      if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data)) setAllCourses(data);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.warn('Unable to reach courses API:', err);
+    }
   };
 
   const fetchAllBadges = async () => {
+    if (!effectiveToken) return;
     try {
       const res = await fetch(`${API}/admin/badges`, { headers });
+      if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data)) setAllBadges(data);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.warn('Unable to reach badges API:', err);
+    }
   };
 
   const [levelTiers, setLevelTiers] = useState<any[]>([]);
 
   const fetchLevelTiers = async () => {
+    if (!effectiveToken) return;
     try {
       const res = await fetch(`${API}/admin/levels`, { headers });
+      if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) setLevelTiers(data);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.warn('Unable to reach levels API:', err);
+    }
   };
 
   useEffect(() => {
@@ -217,23 +282,93 @@ export default function AdminStudents() {
   };
 
 
-  const handleAddStudent = async () => {
-    if (!addForm.name || !addForm.email || !addForm.password) {
-      setAddError('Name, Email, and Password are required.');
+  const {
+    register: registerAddField,
+    handleSubmit: handleAddSubmit,
+    reset: resetAddForm,
+    setValue: setAddValue,
+    setFocus: setAddFocus,
+    formState: { errors: addErrors },
+  } = useForm<AddStudentFormData>({
+    resolver: yupResolver(addStudentSchema),
+    mode: "onTouched",
+    shouldFocusError: true,
+    defaultValues: {
+      name: "",
+      city: "",
+      email: "",
+      phone: "",
+      password: "",
+    },
+  });
+
+  const handleAddNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ["Backspace", "Tab", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Home", "End"].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
       return;
     }
+    if (!/^[a-zA-Z\s]$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleAddNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cleaned = e.target.value.replace(/[^a-zA-Z\s]/g, "");
+    setAddValue("name", cleaned, { shouldValidate: true, shouldTouch: true });
+  };
+
+  const handleAddPhoneKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ["Backspace", "Tab", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Home", "End"].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    if (!/^\d$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleAddPhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cleaned = e.target.value.replace(/\D/g, "").slice(0, 10);
+    setAddValue("phone", cleaned, { shouldValidate: true, shouldTouch: true });
+  };
+
+  const onAddStudentInvalid = (errors: FieldErrors<AddStudentFormData>) => {
+    const fieldOrder: (keyof AddStudentFormData)[] = ["name", "city", "email", "phone", "password"];
+    const firstInvalid = fieldOrder.find((field) => Boolean(errors[field]));
+    if (firstInvalid) {
+      setAddFocus(firstInvalid);
+    }
+  };
+
+  const handleAddStudent = async (formData: AddStudentFormData) => {
     setIsAdding(true);
     setAddError('');
     try {
+      const cleanedPhone = (formData.phone || '').replace(/\D/g, '');
+      const payload = {
+        name: formData.name.trim(),
+        city: (formData.city || '').trim(),
+        email: formData.email.trim(),
+        phone: cleanedPhone ? `+91${cleanedPhone}` : '',
+        password: formData.password,
+        role: 'student',
+      };
       const res = await fetch(`${API}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...addForm, role: 'student' })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Failed to create student');
       setShowAddModal(false);
       setAddForm({ name: '', email: '', password: '', city: '', phone: '' });
+      resetAddForm({ name: '', city: '', email: '', phone: '', password: '' });
       await fetchStudents();
       showSuccess('Student added successfully!');
     } catch (err: any) {
@@ -660,13 +795,13 @@ export default function AdminStudents() {
           {/* Student List */}
           <div className="w-full lg:w-80 xl:w-[22.5rem] lg:shrink-0 bg-white border border-[#ecdccb] rounded-3xl flex flex-col relative shadow-[0_12px_32px_-12px_rgba(90,55,20,0.1)] max-h-[28rem] lg:max-h-none">
             <div className="px-4 pt-4 pb-3.5 border-b border-stone-100 space-y-3 shrink-0 rounded-t-3xl bg-white">
-              <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 relative" ref={filterPopoverRef}>
                 <h2 className="text-base sm:text-lg font-black text-stone-900 tracking-tight shrink-0">
                   Students ({total})
                 </h2>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <div className="relative" ref={filterPopoverRef}>
+                  <div>
                     <button
                       type="button"
                       onClick={toggleFilterPopover}
@@ -692,11 +827,11 @@ export default function AdminStudents() {
                       <div
                         role="dialog"
                         aria-label="Filter Students"
-                        className="absolute right-0 top-full mt-2.5 z-30 w-64 sm:w-72 bg-white border border-[#ecdccb] rounded-2xl p-4 shadow-[0_18px_40px_-12px_rgba(90,55,20,0.22)]"
+                        className="absolute left-0 right-0 sm:left-auto sm:right-0 top-full mt-2.5 z-50 sm:w-72 bg-white border border-[#ecdccb] rounded-2xl p-4 shadow-[0_18px_40px_-12px_rgba(90,55,20,0.22)]"
                       >
                       <div
                         aria-hidden="true"
-                        className="absolute -top-1.5 right-3.5 w-3 h-3 rotate-45 bg-white border-l border-t border-[#ecdccb]"
+                        className="hidden sm:block absolute -top-1.5 right-[7.35rem] w-3 h-3 rotate-45 bg-white border-l border-t border-[#ecdccb]"
                       />
 
                       <div className="flex items-center justify-between gap-2 mb-3.5 relative z-10">
@@ -787,7 +922,11 @@ export default function AdminStudents() {
                 {/* Add Student Button on Filter option right side */}
                 <button
                   type="button"
-                  onClick={() => { setShowAddModal(true); setAddError(''); }}
+                  onClick={() => {
+                    setShowAddModal(true);
+                    setAddError('');
+                    resetAddForm({ name: '', city: '', email: '', phone: '', password: '' });
+                  }}
                   className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 rounded-xl font-bold text-white text-xs transition-all shadow-sm shadow-[#c4431d]/20 shrink-0 cursor-pointer"
                   title="Add new student"
                 >
@@ -1532,12 +1671,13 @@ export default function AdminStudents() {
       {/* Add Student Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-[#ecdccb] rounded-3xl p-8 max-w-lg w-full shadow-2xl text-stone-900">
+          <div className="bg-white border border-[#ecdccb] rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl text-stone-900 max-h-[92vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-black text-stone-900 flex items-center gap-3">
+              <h2 className="text-xl sm:text-2xl font-black text-stone-900 flex items-center gap-3">
                 <UserPlus className="text-[#c4431d]" /> Add New Student
               </h2>
               <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
                 className="w-8 h-8 rounded-full bg-stone-100 text-stone-500 hover:bg-stone-200 hover:text-stone-900 flex items-center justify-center transition-colors cursor-pointer"
               >
@@ -1546,87 +1686,141 @@ export default function AdminStudents() {
             </div>
 
             {addError && (
-              <div className="mb-5 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-                {addError}
+              <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-semibold flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0 text-rose-500" />
+                <span>{addError}</span>
               </div>
             )}
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">Full Name *</label>
-                  <input
-                    type="text" placeholder="Student Name"
-                    value={addForm.name}
-                    onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
-                    className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm"
-                  />
+            <form onSubmit={handleAddSubmit(handleAddStudent, onAddStudentInvalid)} noValidate>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
+                      Full Name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Student Name"
+                      {...registerAddField("name")}
+                      onKeyDown={handleAddNameKeyDown}
+                      onChange={handleAddNameChange}
+                      className={`w-full bg-[#fcfaf7] border rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm ${
+                        addErrors.name ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                      }`}
+                    />
+                    {addErrors.name && (
+                      <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                        <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                        <span>{addErrors.name.message}</span>
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Mumbai"
+                      {...registerAddField("city")}
+                      className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">City</label>
-                  <input
-                    type="text" placeholder="e.g. Mumbai"
-                    value={addForm.city}
-                    onChange={e => setAddForm(f => ({ ...f, city: e.target.value }))}
-                    className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">Email *</label>
-                  <input
-                    type="email" placeholder="student@example.com"
-                    value={addForm.email}
-                    onChange={e => setAddForm(f => ({ ...f, email: e.target.value }))}
-                    className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">Phone</label>
-                  <input
-                    type="tel" placeholder="+91 9876543210"
-                    value={addForm.phone}
-                    onChange={e => setAddForm(f => ({ ...f, phone: e.target.value }))}
-                    className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">Password *</label>
-                <div className="relative">
-                  <input
-                    type={showAddPwd ? 'text' : 'password'} placeholder="Min. 6 characters"
-                    value={addForm.password}
-                    onChange={e => setAddForm(f => ({ ...f, password: e.target.value }))}
-                    className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-4 py-3 pr-12 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowAddPwd(v => !v)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 transition-colors"
-                  >
-                    {showAddPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-            </div>
 
-            <div className="flex gap-4 mt-6">
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleAddStudent}
-                disabled={isAdding}
-                className="flex-1 py-3 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 disabled:opacity-50 text-white rounded-xl font-bold transition-all shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isAdding ? <><Loader2 size={16} className="animate-spin" /> Creating...</> : <><UserPlus size={16} /> Create Student</>}
-              </button>
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
+                      Email <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="student@example.com"
+                      {...registerAddField("email")}
+                      className={`w-full bg-[#fcfaf7] border rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm ${
+                        addErrors.email ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                      }`}
+                    />
+                    {addErrors.email && (
+                      <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                        <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                        <span>{addErrors.email.message}</span>
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
+                      Phone
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="9876543210"
+                      {...registerAddField("phone")}
+                      onKeyDown={handleAddPhoneKeyDown}
+                      onChange={handleAddPhoneChange}
+                      className={`w-full bg-[#fcfaf7] border rounded-xl px-4 py-3 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm ${
+                        addErrors.phone ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                      }`}
+                    />
+                    {addErrors.phone && (
+                      <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                        <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                        <span>{addErrors.phone.message}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
+                    Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showAddPwd ? 'text' : 'password'}
+                      placeholder="Min. 6 characters"
+                      {...registerAddField("password")}
+                      className={`w-full bg-[#fcfaf7] border rounded-xl px-4 py-3 pr-12 text-stone-900 outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors text-sm ${
+                        addErrors.password ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAddPwd(v => !v)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 transition-colors"
+                    >
+                      {showAddPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {addErrors.password && (
+                    <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
+                      <AlertCircle size={13} className="shrink-0 text-rose-500" />
+                      <span>{addErrors.password.message}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex gap-4 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAdding}
+                  className="flex-1 py-3 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 disabled:opacity-50 text-white rounded-xl font-bold transition-all shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isAdding ? <><Loader2 size={16} className="animate-spin" /> Creating...</> : <><UserPlus size={16} /> Create Student</>}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

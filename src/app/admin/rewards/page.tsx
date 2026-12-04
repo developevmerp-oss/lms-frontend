@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -18,6 +18,8 @@ import {
   AlertTriangle,
   ChevronDown,
   Loader2,
+  Bell,
+  LockOpen,
 } from "lucide-react";
 import { CardGridSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
@@ -32,6 +34,64 @@ interface RewardItem {
   createdAt?: string;
 }
 
+interface RewardRedemptionItem {
+  id: string;
+  userId: string;
+  rewardId: string;
+  rewardTitle: string;
+  pointCost: number;
+  isReadByAdmin: boolean;
+  createdAt: string;
+  student?: {
+    id: string;
+    name?: string;
+    email?: string;
+    phone?: string;
+    membershipLevel?: string;
+    avatarUrl?: string;
+    points?: number;
+    xpPoints?: number;
+  } | null;
+  reward?: {
+    id: string;
+    title: string;
+    imageUrl?: string;
+    pointCost: number;
+  } | null;
+}
+
+interface UnlockedRewardItem {
+  id: string;
+  userId: string;
+  rewardId: string;
+  rewardTitle: string;
+  pointCost: number;
+  studentPoints: number;
+  canRedeem: boolean;
+  alreadyRedeemed: boolean;
+  student?: {
+    id: string;
+    name?: string;
+    email?: string;
+    phone?: string;
+    membershipLevel?: string;
+    avatarUrl?: string;
+  } | null;
+  reward?: {
+    id: string;
+    title: string;
+    imageUrl?: string;
+    pointCost: number;
+  } | null;
+}
+
+interface RedemptionSummary {
+  totalRedeemed: number;
+  totalUnlocked: number;
+  unreadCount: number;
+  totalPointsRedeemed: number;
+}
+
 const CATEGORY_OPTIONS = [
   "All Rewards",
   "Physical Merch Kit",
@@ -43,6 +103,7 @@ const CATEGORY_OPTIONS = [
 
 export default function AdminRewardsManager() {
   const { token, user, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<"catalog" | "claims">("catalog");
   const [rewards, setRewards] = useState<RewardItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -51,6 +112,19 @@ export default function AdminRewardsManager() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  // Student Claims / Redemptions & Unlocked State
+  const [redemptions, setRedemptions] = useState<RewardRedemptionItem[]>([]);
+  const [unlockedItems, setUnlockedItems] = useState<UnlockedRewardItem[]>([]);
+  const [claimsSummary, setClaimsSummary] = useState<RedemptionSummary>({
+    totalRedeemed: 0,
+    totalUnlocked: 0,
+    unreadCount: 0,
+    totalPointsRedeemed: 0,
+  });
+  const [isLoadingClaims, setIsLoadingClaims] = useState(false);
+  const [claimTypeFilter, setClaimTypeFilter] = useState<"all" | "redeemed" | "unlocked">("all");
+  const [claimSearchQuery, setClaimSearchQuery] = useState<string>("");
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -97,9 +171,57 @@ export default function AdminRewardsManager() {
     }
   };
 
+  const fetchRedemptions = async () => {
+    if (!token) return;
+    setIsLoadingClaims(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/rewards/admin/redemptions`, { headers });
+      const data = await res.json();
+      if (res.ok) {
+        if (Array.isArray(data?.redemptions)) setRedemptions(data.redemptions);
+        if (Array.isArray(data?.unlocked)) setUnlockedItems(data.unlocked);
+        if (data?.summary) setClaimsSummary(data.summary);
+      }
+    } catch (err) {
+      console.error("Error fetching reward redemptions:", err);
+      showError("Failed to fetch student reward data");
+    } finally {
+      setIsLoadingClaims(false);
+    }
+  };
+
   useEffect(() => {
-    if (token) fetchRewards();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "claims") {
+        setActiveTab("claims");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token) {
+      fetchRewards();
+      fetchRedemptions();
+    }
   }, [token]);
+
+  const handleMarkAllClaimsRead = async () => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/rewards/admin/redemptions/mark-read`, {
+        method: "PATCH",
+        headers,
+      });
+      if (res.ok) {
+        setRedemptions((prev) => prev.map((r) => ({ ...r, isReadByAdmin: true })));
+        setClaimsSummary((prev) => ({ ...prev, unreadCount: 0 }));
+        showSuccess("All reward redemptions marked as noticed");
+      }
+    } catch (err) {
+      console.error("Error marking claims read:", err);
+    }
+  };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -231,6 +353,56 @@ export default function AdminRewardsManager() {
   const minXP = xpCosts.length > 0 ? Math.min(...xpCosts).toLocaleString() : "0";
   const maxXP = xpCosts.length > 0 ? Math.max(...xpCosts).toLocaleString() : "0";
 
+  const combinedClaimRows = React.useMemo(() => {
+    const q = claimSearchQuery.trim().toLowerCase();
+    const matchesSearch = (item: {
+      rewardTitle?: string;
+      student?: { name?: string; email?: string; phone?: string } | null;
+    }) => {
+      if (!q) return true;
+      return (
+        item.rewardTitle?.toLowerCase().includes(q) ||
+        item.student?.name?.toLowerCase().includes(q) ||
+        item.student?.email?.toLowerCase().includes(q) ||
+        (item.student?.phone && String(item.student.phone).toLowerCase().includes(q))
+      );
+    };
+
+    const redeemedRows =
+      claimTypeFilter === "unlocked"
+        ? []
+        : redemptions.filter(matchesSearch).map((r) => ({
+            kind: "redeemed" as const,
+            id: r.id,
+            student: r.student,
+            reward: r.reward,
+            rewardTitle: r.rewardTitle,
+            pointCost: r.pointCost,
+            isReadByAdmin: r.isReadByAdmin,
+            createdAt: r.createdAt,
+            studentPoints: Math.max(Number(r.student?.xpPoints || 0), Number(r.student?.points || 0)),
+            canRedeem: true,
+          }));
+
+    const unlockedRows =
+      claimTypeFilter === "redeemed"
+        ? []
+        : unlockedItems.filter(matchesSearch).map((u) => ({
+            kind: "unlocked" as const,
+            id: u.id,
+            student: u.student,
+            reward: u.reward,
+            rewardTitle: u.rewardTitle,
+            pointCost: u.pointCost,
+            isReadByAdmin: true,
+            createdAt: null as string | null,
+            studentPoints: u.studentPoints,
+            canRedeem: u.canRedeem,
+          }));
+
+    return [...redeemedRows, ...unlockedRows];
+  }, [redemptions, unlockedItems, claimTypeFilter, claimSearchQuery]);
+
   return (
     <div
       className="min-h-screen bg-[#faf8f5] text-stone-900 font-sans transition-colors lg:pl-64"
@@ -267,6 +439,100 @@ export default function AdminRewardsManager() {
             <AlertTriangle size={18} /> {errorMsg}
           </div>
         )}
+
+        {/* Unread Reward Claims Admin Notice Banner */}
+        {claimsSummary.unreadCount > 0 && (
+          <div className="mb-5 p-4 rounded-2xl bg-[#fff4ed] border border-[#f5c2a3] text-[#9b2c16] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#c2410c] text-white flex items-center justify-center shrink-0">
+                <Bell size={18} />
+              </div>
+              <div>
+                <p className="text-xs sm:text-sm font-extrabold">
+                  {claimsSummary.unreadCount} New Student Reward Redemption{claimsSummary.unreadCount > 1 ? "s" : ""}!
+                </p>
+                <p className="text-[11px] sm:text-xs text-[#9b2c16]/80 font-medium">
+                  Student{claimsSummary.unreadCount > 1 ? "s have" : " has"} redeemed a reward from the Merch Store.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab !== "claims" ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("claims")}
+                  className="px-3.5 py-2 rounded-xl bg-[#c2410c] hover:bg-[#a83408] text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  View Claims
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleMarkAllClaimsRead}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-stone-50 border border-[#f5c2a3] text-[#9b2c16] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Mark All Noticed
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Top Switcher Tabs: Merch Catalog vs Student Claims */}
+        <div className="flex flex-wrap items-center gap-2 mb-5 sm:mb-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab("catalog")}
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer border ${
+              activeTab === "catalog"
+                ? "bg-[#c2410c] text-white border-[#c2410c] shadow-xs"
+                : "bg-white text-stone-700 border-stone-200/90 hover:bg-stone-50"
+            }`}
+          >
+            <ShoppingBag size={15} />
+            <span>Merch Store Catalog</span>
+            <span
+              className={`text-[11px] px-2 py-0.5 rounded-full font-extrabold ${
+                activeTab === "catalog" ? "bg-white/20 text-white" : "bg-stone-100 text-stone-600"
+              }`}
+            >
+              {rewards.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("claims")}
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer border ${
+              activeTab === "claims"
+                ? "bg-[#c2410c] text-white border-[#c2410c] shadow-xs"
+                : "bg-white text-stone-700 border-stone-200/90 hover:bg-stone-50"
+            }`}
+          >
+            <Gift size={15} />
+            <span>Student Claims &amp; Redemptions</span>
+            {(claimsSummary.unreadCount > 0 || claimsSummary.totalRedeemed > 0) && (
+              <span
+                className={`text-[11px] px-2 py-0.5 rounded-full font-extrabold ${
+                  claimsSummary.unreadCount > 0
+                    ? activeTab === "claims"
+                      ? "bg-white text-[#c2410c]"
+                      : "bg-[#c2410c] text-white"
+                    : activeTab === "claims"
+                      ? "bg-white/20 text-white"
+                      : "bg-stone-100 text-stone-700"
+                }`}
+              >
+                {claimsSummary.unreadCount > 0
+                  ? `${claimsSummary.unreadCount} New`
+                  : `${claimsSummary.totalRedeemed} Redeemed`}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeTab === "catalog" ? (
+          <>
 
         {/* Search, Filter & Overview Stat Pills Bar (Balanced across full width) */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 mb-5 sm:mb-6">
@@ -476,6 +742,213 @@ export default function AdminRewardsManager() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+          </>
+        ) : (
+          /* ===== STUDENT CLAIMS & REDEMPTIONS TAB (Unlocked & Redeemed) ===== */
+          <div className="space-y-5">
+            {/* Summary Stats */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+              <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-2xs">
+                <p className="text-xs font-bold text-emerald-700">Rewards Redeemed</p>
+                <p className="text-2xl font-black text-emerald-700 mt-1">{claimsSummary.totalRedeemed}</p>
+              </div>
+              <div className="bg-white rounded-2xl border border-amber-200/80 p-4 shadow-2xs">
+                <p className="text-xs font-bold text-amber-700">Unlocked (By Student XP)</p>
+                <p className="text-2xl font-black text-amber-700 mt-1">{claimsSummary.totalUnlocked}</p>
+              </div>
+              <div className="bg-white rounded-2xl border border-stone-200/80 p-4 shadow-2xs">
+                <p className="text-xs font-bold text-stone-500">Total XP Redeemed</p>
+                <p className="text-2xl font-black text-[#c2410c] mt-1">
+                  {claimsSummary.totalPointsRedeemed.toLocaleString()} XP
+                </p>
+              </div>
+            </div>
+
+            {/* Search & Type Filter Bar */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-md">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+                  <Search size={16} />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search by student name, email, phone, or reward..."
+                  value={claimSearchQuery}
+                  onChange={(e) => setClaimSearchQuery(e.target.value)}
+                  className="w-full bg-white border border-stone-200/90 rounded-2xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[#c2410c] focus:ring-1 focus:ring-[#c2410c]/20 transition-all shadow-2xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { key: "all", label: "All" },
+                  { key: "redeemed", label: "Redeemed" },
+                  { key: "unlocked", label: "Unlocked" },
+                ].map((st) => (
+                  <button
+                    key={st.key}
+                    type="button"
+                    onClick={() => setClaimTypeFilter(st.key as "all" | "redeemed" | "unlocked")}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      claimTypeFilter === st.key
+                        ? "bg-stone-900 text-white border-stone-900"
+                        : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Student Unlocked & Redeemed Table */}
+            {isLoadingClaims ? (
+              <CardGridSkeleton count={4} />
+            ) : combinedClaimRows.length === 0 ? (
+              <div className="text-center py-16 bg-white rounded-3xl border border-stone-200/80 shadow-xs">
+                <Gift size={48} className="mx-auto text-stone-300 mb-3" />
+                <p className="text-stone-900 font-bold text-base sm:text-lg mb-1">
+                  No unlocked or redeemed rewards found
+                </p>
+                <p className="text-stone-500 text-xs sm:text-sm">
+                  When students unlock rewards by earning XP or redeem them from the Merch Store, their data will appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="bg-white rounded-3xl border border-stone-200/80 shadow-xs overflow-hidden">
+                {/* Desktop Header */}
+                <div className="hidden lg:grid lg:grid-cols-12 px-6 py-3.5 bg-[#faf6f3] border-b border-stone-100 text-xs font-bold text-stone-700">
+                  <div className="col-span-4">Student</div>
+                  <div className="col-span-4">Reward</div>
+                  <div className="col-span-2 text-center">Reward State</div>
+                  <div className="col-span-2 text-right">Details</div>
+                </div>
+
+                <div className="divide-y divide-stone-100">
+                  {combinedClaimRows.map((row) => (
+                    <div
+                      key={`${row.kind}-${row.id}`}
+                      className={`p-4 sm:px-6 sm:py-4 transition-colors hover:bg-[#faf8f5]/70 ${
+                        row.kind === "redeemed" && !row.isReadByAdmin ? "bg-[#fffaf6]" : ""
+                      }`}
+                    >
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-center">
+                        {/* Student Info */}
+                        <div className="lg:col-span-4 flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-[#c4431d]/10 text-[#c4431d] font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden">
+                            {row.student?.avatarUrl ? (
+                              <img
+                                src={row.student.avatarUrl}
+                                alt={row.student?.name || "Student"}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span>
+                                {(row.student?.name || row.student?.email || "S")
+                                  .charAt(0)
+                                  .toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-bold text-stone-900 truncate">
+                                {row.student?.name || "Unknown Student"}
+                              </p>
+                              {row.kind === "redeemed" && !row.isReadByAdmin && (
+                                <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-[#c2410c] text-white shrink-0">
+                                  New
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-stone-500 truncate">
+                              {row.student?.email || "-"}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-stone-400 font-medium">
+                              {row.student?.phone && <span>📞 {row.student.phone}</span>}
+                              {row.student?.membershipLevel && (
+                                <span className="px-1.5 py-0.2 rounded bg-stone-100 text-stone-600 font-semibold">
+                                  {row.student.membershipLevel}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Reward Info */}
+                        <div className="lg:col-span-4 flex items-center gap-3 min-w-0">
+                          {row.reward?.imageUrl ? (
+                            <img
+                              src={row.reward.imageUrl}
+                              alt={row.rewardTitle}
+                              className="w-12 h-10 rounded-xl object-cover border border-stone-100 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-12 h-10 rounded-xl bg-stone-100 flex items-center justify-center text-stone-400 shrink-0">
+                              <Gift size={16} />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-bold text-stone-900 line-clamp-1">
+                              {row.rewardTitle}
+                            </p>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#c2410c]">
+                              <Star size={11} className="fill-[#c2410c]/20" />
+                              {row.pointCost.toLocaleString()} XP
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Simple State: Redeemed vs Unlocked */}
+                        <div className="lg:col-span-2 flex lg:justify-center">
+                          {row.kind === "redeemed" ? (
+                            <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                              <CheckCircle2 size={12} /> Redeemed
+                            </span>
+                          ) : (
+                            <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
+                              <LockOpen size={12} /> Unlocked
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Details: Redeemed Date or Student XP */}
+                        <div className="lg:col-span-2 lg:text-right text-xs text-stone-600">
+                          {row.kind === "redeemed" && row.createdAt ? (
+                            <>
+                              <p className="font-semibold">
+                                {new Date(row.createdAt).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </p>
+                              <p className="text-[11px] text-stone-400">
+                                {new Date(row.createdAt).toLocaleTimeString("en-IN", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-semibold text-stone-800">
+                                Balance: {row.studentPoints.toLocaleString()} XP
+                              </p>
+                              <p className="text-[11px] text-stone-400">
+                                {row.canRedeem ? "L3 Eligible to Redeem" : "Needs L3 to Redeem"}
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </main>

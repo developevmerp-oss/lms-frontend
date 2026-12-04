@@ -244,12 +244,13 @@ export default function AdminCrmPage() {
         router.replace("/student/dashboard");
         return;
       }
+      if (!res.ok) return;
       const json = await res.json();
       if (json.success && json.data) {
         setStats(json.data);
       }
     } catch (err) {
-      console.error("Failed to load CRM stats:", err);
+      console.warn("Unable to reach CRM stats API:", err);
     }
   }, [token, logout, router]);
 
@@ -280,13 +281,14 @@ export default function AdminCrmPage() {
         router.replace("/student/dashboard");
         return;
       }
+      if (!res.ok) return;
       const json = await res.json();
       if (json.success && json.data) {
         setLeads(json.data.leads || []);
         setTotalLeads(json.data.total || 0);
       }
     } catch (err) {
-      console.error("Failed to load leads:", err);
+      console.warn("Unable to reach CRM leads API:", err);
     } finally {
       setIsLoading(false);
     }
@@ -308,13 +310,14 @@ export default function AdminCrmPage() {
         router.replace("/student/dashboard");
         return;
       }
+      if (!res.ok) return;
       const json = await res.json();
       if (json.success && json.data) {
         setTodayFollowUps(json.data.dueToday || []);
         setOverdueFollowUps(json.data.overdue || []);
       }
     } catch (err) {
-      console.error("Failed to load follow-ups:", err);
+      console.warn("Unable to reach CRM follow-ups API:", err);
     }
   }, [token, logout, router]);
 
