@@ -217,14 +217,18 @@ export default function AdminMarketingPage() {
     setTimeout(() => setErrorMsg(""), 4500);
   };
 
-  const fetchSocialData = async () => {
+  const fetchSocialData = async (overridePageId?: unknown) => {
     if (!token) return;
     setSocialLoading(true);
     try {
+      const effectivePageId = typeof overridePageId === "string" ? overridePageId : selectedPageId;
+      const targetPageQuery = effectivePageId ? `pageId=${encodeURIComponent(effectivePageId)}` : "";
+      const qJoin = targetPageQuery ? `?${targetPageQuery}` : "";
+      const postsQuery = targetPageQuery ? `?limit=24&${targetPageQuery}` : "?limit=24";
       const [pagesRes, insightsRes, postsRes, eventsRes] = await Promise.all([
         fetch(`${API_BASE_URL}/meta-social/pages`, { headers, cache: "no-store" }),
-        fetch(`${API_BASE_URL}/meta-social/insights`, { headers, cache: "no-store" }),
-        fetch(`${API_BASE_URL}/meta-social/posts?limit=24`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/meta-social/insights${qJoin}`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE_URL}/meta-social/posts${postsQuery}`, { headers, cache: "no-store" }),
         fetch(`${API_BASE_URL}/meta-social/feed-events?limit=15`, { headers, cache: "no-store" }),
       ]);
       const pagesJson = await pagesRes.json();
@@ -263,8 +267,9 @@ export default function AdminMarketingPage() {
     setCommentsLoading(true);
     setCommentsError(null);
     try {
+      const pageQuery = selectedPageId ? `&pageId=${encodeURIComponent(selectedPageId)}` : "";
       const res = await fetch(
-        `${API_BASE_URL}/meta-social/comments?platform=${encodeURIComponent(post.platform)}&postId=${encodeURIComponent(post.id)}`,
+        `${API_BASE_URL}/meta-social/comments?platform=${encodeURIComponent(post.platform)}&postId=${encodeURIComponent(post.id)}${pageQuery}`,
         { headers, cache: "no-store" }
       );
       const data = await res.json();
@@ -305,6 +310,7 @@ export default function AdminMarketingPage() {
           targetId,
           mode,
           message: text.trim(),
+          pageId: selectedPageId || undefined,
         }),
       });
       const data = await res.json();
@@ -419,6 +425,7 @@ export default function AdminMarketingPage() {
           platform: "instagram",
           mode: "comment_toggle",
           commentEnabled,
+          pageId: selectedPageId || undefined,
         }),
       });
       const data = await res.json();
@@ -448,6 +455,7 @@ export default function AdminMarketingPage() {
         platform: editingPost.platform,
         mode: editPostMode,
         message: editPostMessage.trim(),
+        pageId: selectedPageId || undefined,
       };
       if (editPostMode === "republish") {
         payload.imageUrl = editPostMediaUrl.trim() || undefined;
@@ -517,8 +525,9 @@ export default function AdminMarketingPage() {
 
     setDeletingPostId(post.id);
     try {
+      const pageQuery = selectedPageId ? `&pageId=${encodeURIComponent(selectedPageId)}` : "";
       const res = await fetch(
-        `${API_BASE_URL}/meta-social/posts/${encodeURIComponent(post.id)}?platform=${encodeURIComponent(post.platform)}`,
+        `${API_BASE_URL}/meta-social/posts/${encodeURIComponent(post.id)}?platform=${encodeURIComponent(post.platform)}${pageQuery}`,
         { method: "DELETE", headers }
       );
       const data = await res.json();
@@ -561,6 +570,7 @@ export default function AdminMarketingPage() {
         headers,
         body: JSON.stringify({
           targetPlatform: socialTargetPlatform,
+          pageId: selectedPageId || undefined,
           message: socialMessage.trim(),
           imageUrl: socialImageUrl.trim() || undefined,
           link: socialLink.trim() || undefined,
@@ -975,10 +985,23 @@ export default function AdminMarketingPage() {
                     {socialPages.map((page: any) => (
                       <div
                         key={page.id}
-                        className={`p-4 rounded-2xl border transition-all ${
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSelectedPageId(page.id);
+                          fetchSocialData(page.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedPageId(page.id);
+                            fetchSocialData(page.id);
+                          }
+                        }}
+                        className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                           selectedPageId === page.id
                             ? "bg-[#faf6f0] border-[#c4431d] shadow-sm"
-                            : "bg-stone-50 border-stone-200"
+                            : "bg-stone-50 border-stone-200 hover:border-stone-300"
                         }`}
                       >
                         <div className="flex items-center justify-between">

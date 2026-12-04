@@ -403,8 +403,8 @@ export default function StudentWebinarPage() {
                     ? scheduledDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
                     : "Sun, 22 Nov, 2026";
 
-                  const zoomUrl = webinar.zoomJoinUrl || "https://zoom.us";
-                  const whatsappUrl = webinar.whatsappGroupUrl || "https://chat.whatsapp.com/sample-art-webinar-vip";
+                  const zoomUrl = webinar.zoomJoinUrl || "";
+                  const whatsappUrl = webinar.whatsappGroupUrl || "";
 
                   return (
                     <div
@@ -479,7 +479,7 @@ export default function StudentWebinarPage() {
                               </span>
                               <ArrowRight size={16} className="stroke-[2.2] shrink-0 opacity-90" />
                             </button>
-                          ) : (
+                          ) : zoomUrl ? (
                             <a
                               href={zoomUrl}
                               target="_blank"
@@ -490,6 +490,12 @@ export default function StudentWebinarPage() {
                               <span className="whitespace-nowrap px-2 text-center flex-1">Join Live Zoom Webinar</span>
                               <ExternalLink size={16} className="stroke-[2.2] shrink-0 opacity-90" />
                             </a>
+                          ) : (
+                            <div className="w-full inline-flex items-center justify-between bg-stone-100 text-stone-700 font-bold text-xs sm:text-sm py-3 px-4 sm:px-5 rounded-2xl border border-stone-200">
+                              <Video size={18} className="stroke-[2.2] shrink-0 text-[#c4431d]" />
+                              <span className="whitespace-nowrap px-2 text-center flex-1">Zoom Link Emailed Before Class</span>
+                              <span className="w-4 shrink-0" aria-hidden="true" />
+                            </div>
                           )}
 
                           {webinar.whatsappGroupUrl && (

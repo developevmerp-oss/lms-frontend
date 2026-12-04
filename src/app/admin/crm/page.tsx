@@ -53,6 +53,8 @@ const STAGES = [
 ];
 
 const SOURCES = [
+  "facebook_lead_ad",
+  "whatsapp_inbound",
   "webinar_registration",
   "website_enquiry",
   "whatsapp",
@@ -1564,13 +1566,27 @@ export default function AdminCrmPage() {
                     ) : (
                       <div className="space-y-2">
                         <div className="grid grid-cols-3 gap-2">
-                          <input
-                            type="text"
+                          <select
                             value={waTemplateName}
                             onChange={(e) => setWaTemplateName(e.target.value)}
-                            placeholder="hello_world or template name"
-                            className="col-span-2 rounded-xl border border-stone-300 px-3 py-2 text-xs font-mono"
-                          />
+                            className="col-span-2 rounded-xl border border-stone-300 px-3 py-2 text-xs font-mono bg-white"
+                          >
+                            <option value="hello_world">hello_world (Meta Default)</option>
+                            {(waTemplatesData?.metaTemplates || []).map((t: any) => (
+                              <option key={`inbox-meta-${t.name}`} value={t.name}>
+                                {t.name} ({t.status})
+                              </option>
+                            ))}
+                            {(waTemplatesData?.recommendedBlueprints || []).map((bp: any) => {
+                              const tpl = bp.configuredName || bp.recommendedName;
+                              if ((waTemplatesData?.metaTemplates || []).some((m: any) => m.name === tpl)) return null;
+                              return (
+                                <option key={`inbox-bp-${bp.key}`} value={tpl}>
+                                  {tpl} ({bp.configuredName ? "Render Env" : "Blueprint"})
+                                </option>
+                              );
+                            })}
+                          </select>
                           <input
                             type="text"
                             value={waTemplateLang}

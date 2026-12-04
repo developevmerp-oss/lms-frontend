@@ -61,24 +61,56 @@ export default function AdminWorkflowsPage() {
     templateName: "hello_world",
   });
 
+  const [waTemplatesData, setWaTemplatesData] = useState<{
+    configured?: Record<string, string>;
+    metaTemplates?: any[];
+    recommendedBlueprints?: any[];
+  } | null>(null);
+  const [useCustomTemplateInput, setUseCustomTemplateInput] = useState(false);
+
+  const getTemplateForTrigger = (triggerType: string, data = waTemplatesData): string => {
+    const mapKey: Record<string, string> = {
+      NEW_LEAD: "WA_TEMPLATE_LEAD_WELCOME",
+      STUDENT_SIGNUP: "WA_TEMPLATE_STUDENT_WELCOME",
+      WEBINAR_REGISTRATION: "WA_TEMPLATE_WEBINAR_CONFIRMED",
+      PAYMENT_COMPLETED: "WA_TEMPLATE_PAYMENT_CONFIRMED",
+      INSTALLMENT_DUE: "WA_TEMPLATE_INSTALLMENT_REMINDER",
+    };
+    const envVar = mapKey[triggerType];
+    const configuredName = envVar ? data?.configured?.[envVar] : "";
+    return configuredName && configuredName.trim() ? configuredName.trim() : "hello_world";
+  };
+
   const fetchData = async () => {
     if (!token) return;
     setLoading(true);
     try {
-      const [wfRes, logsRes] = await Promise.all([
+      const [wfRes, logsRes, tplRes] = await Promise.all([
         fetch(`${API_BASE_URL}/admin/workflows`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
         fetch(`${API_BASE_URL}/admin/workflows/logs`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
+        fetch(`${API_BASE_URL}/whatsapp/admin/templates`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }).catch(() => null),
       ]);
 
       const wfJson = await wfRes.json();
       const logsJson = await logsRes.json();
+      const tplJson = tplRes ? await tplRes.json().catch(() => null) : null;
 
       if (wfJson.success) setWorkflows(wfJson.data);
       if (logsJson.success) setLogs(logsJson.data);
+      if (tplJson?.success && tplJson.data) {
+        setWaTemplatesData(tplJson.data);
+        setNewWorkflow((prev) =>
+          prev.templateName === "hello_world"
+            ? { ...prev, templateName: getTemplateForTrigger(prev.triggerType, tplJson.data) }
+            : prev
+        );
+      }
     } catch (err) {
       console.error("Failed to load workflow data:", err);
     } finally {
@@ -94,11 +126,18 @@ export default function AdminWorkflowsPage() {
     e.preventDefault();
     if (!token) return;
     try {
+      const triggerDefaultParams: Record<string, string[]> = {
+        NEW_LEAD: ["studentName", "courseName"],
+        STUDENT_SIGNUP: ["studentName"],
+        WEBINAR_REGISTRATION: ["studentName", "webinarTitle", "webinarDate"],
+        PAYMENT_COMPLETED: ["studentName", "amount", "tierName"],
+        INSTALLMENT_DUE: ["studentName", "installmentIndex", "amount", "tierName", "dueDate"],
+      };
       const actions = [
         {
           type: newWorkflow.actionType,
           templateName: newWorkflow.templateName,
-          params: ["studentName", "courseName"],
+          params: triggerDefaultParams[newWorkflow.triggerType] || ["studentName"],
         },
       ];
 
@@ -161,7 +200,13 @@ export default function AdminWorkflowsPage() {
           payload: {
             studentName: "Test Student",
             studentPhone: testPhone,
-            courseName: "Resin Masterclass",
+            courseName: "Resin Art Masterclass",
+            tierName: "L1 Beginner Studio",
+            amount: 4999,
+            installmentIndex: 1,
+            dueDate: "Next Monday",
+            webinarTitle: "Live Resin Masterclass",
+            webinarDate: "This Sunday, 8:00 PM IST",
           },
         }),
       });
@@ -363,7 +408,16 @@ export default function AdminWorkflowsPage() {
                   <label className="block text-xs font-semibold text-stone-600 mb-1">Trigger Event</label>
                   <select
                     value={newWorkflow.triggerType}
-                    onChange={(e) => setNewWorkflow({ ...newWorkflow, triggerType: e.target.value })}
+                    onChange={(e) => {
+                      const nextTrigger = e.target.value;
+                      setNewWorkflow({
+                        ...newWorkflow,
+                        triggerType: nextTrigger,
+                        templateName: useCustomTemplateInput
+                          ? newWorkflow.templateName
+                          : getTemplateForTrigger(nextTrigger),
+                      });
+                    }}
                     className="w-full border border-stone-300 rounded-xl p-2.5 text-sm bg-white"
                   >
                     <option value="NEW_LEAD">New CRM / Meta Lead Captured</option>
@@ -387,19 +441,55 @@ export default function AdminWorkflowsPage() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">WhatsApp Template Code</label>
-                  <input
-                    type="text"
-                    placeholder="hello_world"
-                    value={newWorkflow.templateName}
-                    onChange={(e) => setNewWorkflow({ ...newWorkflow, templateName: e.target.value })}
-                    className="w-full border border-stone-300 rounded-xl p-2.5 text-sm"
-                  />
-                  <p className="text-[11px] text-stone-400 mt-1">
-                    Use <code className="font-mono">hello_world</code> to test with Meta&apos;s sandbox template, or enter your approved WhatsApp template name.
-                  </p>
-                </div>
+                {newWorkflow.actionType === "SEND_WHATSAPP" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-600 mb-1">WhatsApp Template Code</label>
+                    <select
+                      value={useCustomTemplateInput ? "__custom__" : newWorkflow.templateName}
+                      onChange={(e) => {
+                        if (e.target.value === "__custom__") {
+                          setUseCustomTemplateInput(true);
+                        } else {
+                          setUseCustomTemplateInput(false);
+                          setNewWorkflow({ ...newWorkflow, templateName: e.target.value });
+                        }
+                      }}
+                      className="w-full border border-stone-300 rounded-xl p-2.5 text-sm bg-white font-mono"
+                    >
+                      <option value="hello_world">hello_world (Meta Sandbox Default)</option>
+                      {(waTemplatesData?.recommendedBlueprints || []).map((bp: any) => (
+                        <option key={bp.key} value={bp.configuredName || bp.recommendedName}>
+                          {bp.configuredName || bp.recommendedName}
+                          {bp.configuredName ? " — Configured in Render" : " — Blueprint"}
+                        </option>
+                      ))}
+                      {(waTemplatesData?.metaTemplates || [])
+                        .filter((t: any) => t.name && t.name !== "hello_world")
+                        .map((t: any) => (
+                          <option key={`meta-${t.name}`} value={t.name}>
+                            {t.name} ({t.status || "Meta"})
+                          </option>
+                        ))}
+                      <option value="__custom__">Enter custom template name...</option>
+                    </select>
+                    {useCustomTemplateInput && (
+                      <input
+                        type="text"
+                        placeholder="Enter exact Meta template name"
+                        value={newWorkflow.templateName}
+                        onChange={(e) => setNewWorkflow({ ...newWorkflow, templateName: e.target.value })}
+                        className="w-full border border-stone-300 rounded-xl p-2.5 text-sm mt-2 font-mono"
+                      />
+                    )}
+                    <p className="text-[11px] text-stone-400 mt-1">
+                      {newWorkflow.triggerType === "NEW_LEAD" && "Recommended: lead_welcome (2 vars) or hello_world"}
+                      {newWorkflow.triggerType === "STUDENT_SIGNUP" && "Recommended: student_welcome (1 var) or hello_world"}
+                      {newWorkflow.triggerType === "WEBINAR_REGISTRATION" && "Recommended: webinar_confirmed (3 vars) or hello_world"}
+                      {newWorkflow.triggerType === "PAYMENT_COMPLETED" && "Recommended: payment_confirmed (3 vars) or hello_world"}
+                      {newWorkflow.triggerType === "INSTALLMENT_DUE" && "Recommended: installment_reminder (5 vars) or hello_world"}
+                    </p>
+                  </div>
+                )}
 
                 <div className="flex justify-end gap-3 pt-2">
                   <button
