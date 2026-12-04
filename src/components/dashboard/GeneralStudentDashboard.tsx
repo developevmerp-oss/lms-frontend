@@ -266,7 +266,7 @@ export const GeneralStudentDashboard = ({
               className="rounded-2xl border border-stone-200/90 bg-[#fcfaf7] overflow-hidden flex flex-col justify-between hover:border-[#c4431d]/50 transition-all shadow-2xs"
             >
               <div>
-                <div className="relative h-28 bg-gradient-to-br from-[#fde5d6] via-[#fff5ee] to-[#f8e7dc] overflow-hidden">
+                <div className="relative w-full aspect-video bg-gradient-to-br from-[#fde5d6] via-[#fff5ee] to-[#f8e7dc] overflow-hidden">
                   {tier.thumbnail ? (
                     <img
                       src={getImageUrl(tier.thumbnail)}
@@ -353,7 +353,7 @@ export const GeneralStudentDashboard = ({
                     className="rounded-2xl border border-stone-200/90 bg-[#fcfaf7] overflow-hidden flex flex-col justify-between hover:border-[#c4431d]/50 transition-all shadow-2xs"
                   >
                     <div>
-                      <div className="relative h-28 bg-gradient-to-br from-[#fde5d6] via-[#fff5ee] to-[#f8e7dc] overflow-hidden">
+                      <div className="relative w-full aspect-video bg-gradient-to-br from-[#fde5d6] via-[#fff5ee] to-[#f8e7dc] overflow-hidden">
                         {course.image || course.flyerImage ? (
                           <img
                             src={getImageUrl(course.image || course.flyerImage)}

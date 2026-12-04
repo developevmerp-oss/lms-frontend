@@ -311,9 +311,10 @@ export default function AdminLevels() {
 
   const openCreateModal = () => {
     setEditingTier(null);
-    const nextOrder = levels.length;
+    const maxOrder = levels.length > 0 ? Math.max(...levels.map((l) => Number(l.order) || 0)) : 0;
+    const nextOrder = maxOrder + 1;
     setFormData({
-      code: `L${nextOrder}`,
+      code: `L${levels.length}`,
       name: '',
       price: '₹499',
       icon: '🏆',
@@ -1262,11 +1263,11 @@ export default function AdminLevels() {
                       <div>
                         <label className="block text-xs font-bold text-stone-500 mb-1.5">Hierarchy Order #</label>
                         <input
-                          type="number"
+                          type="text"
                           value={formData.order}
-                          onChange={(e) => setFormData({ ...formData, order: parseInt(e.target.value) || 0 })}
-                          placeholder="0, 1, 2, 3..."
-                          className="w-full bg-white border border-[#ecdccb] rounded-xl px-3.5 py-2.5 text-sm text-stone-900 focus:outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30"
+                          readOnly
+                          disabled
+                          className="w-full bg-stone-100 border border-stone-200 rounded-xl px-3.5 py-2.5 text-sm text-stone-500 font-semibold cursor-not-allowed select-none"
                         />
                       </div>
                     </div>
@@ -1358,10 +1359,10 @@ export default function AdminLevels() {
                         <div>
                           <div className="flex items-center gap-2">
                             <ImageIcon className="w-4 h-4 text-[#c4431d]" />
-                            <span className="text-xs md:text-sm lg:text-xs font-bold text-stone-800">Level Banner Image (Thumbnail)</span>
+                            <span className="text-xs md:text-sm lg:text-xs font-bold text-stone-800">Level Banner Image (16:9 Ratio)</span>
                           </div>
                           <p className="text-xs text-stone-500 mt-0.5">
-                            Upload a 16:9 banner or poster for this level. Showcased on the student courses page and in the membership purchase modal.
+                            Upload a 16:9 landscape banner image (recommended 1280×720 or 1920×1080). Showcased on the student dashboard, courses page, and membership purchase modal.
                           </p>
                         </div>
                         {formData.thumbnail && (
@@ -1413,7 +1414,7 @@ export default function AdminLevels() {
                       </div>
 
                       {/* Live Preview Box */}
-                      <div className="relative w-full h-44 rounded-xl overflow-hidden border border-stone-200 bg-white flex items-center justify-center">
+                      <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-stone-200 bg-white flex items-center justify-center">
                         {formData.thumbnail ? (
                           <>
                             <img
@@ -1430,8 +1431,8 @@ export default function AdminLevels() {
                         ) : (
                           <div className="flex flex-col items-center justify-center text-stone-400 gap-1.5 p-4 text-center">
                             <ImageIcon size={28} className="text-stone-400" />
-                            <span className="text-xs font-semibold text-stone-500">No Level Banner Uploaded</span>
-                            <span className="text-xs text-stone-400">Upload a banner or paste a URL to display for this level</span>
+                            <span className="text-xs font-semibold text-stone-500">No 16:9 banner chosen</span>
+                            <span className="text-xs text-stone-400">Upload a 16:9 banner (e.g. 1280×720) for student dashboard &amp; membership cards</span>
                           </div>
                         )}
                       </div>
