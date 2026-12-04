@@ -24,6 +24,7 @@ import {
   Loader2,
   ChevronDown,
   Check,
+  MessageSquare,
 } from "lucide-react";
 import { ListSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
@@ -86,6 +87,11 @@ export default function AdminNotifications() {
     type: "offer",
     link: "/student/courses",
   });
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const [whatsAppTemplateName, setWhatsAppTemplateName] = useState("hello_world");
+  const [whatsAppTemplateLanguage, setWhatsAppTemplateLanguage] = useState("en_US");
+  const [whatsAppIncludeTitle, setWhatsAppIncludeTitle] = useState(true);
+  const [whatsAppCustomParams, setWhatsAppCustomParams] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
@@ -238,7 +244,18 @@ export default function AdminNotifications() {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          sendWhatsApp,
+          ...(sendWhatsApp
+            ? {
+                whatsAppTemplateName: whatsAppTemplateName.trim() || "hello_world",
+                whatsAppTemplateLanguage: whatsAppTemplateLanguage.trim() || "en_US",
+                whatsAppIncludeTitle,
+                whatsAppCustomParams,
+              }
+            : {}),
+        }),
       });
 
       const data = await res.json();
@@ -251,6 +268,8 @@ export default function AdminNotifications() {
           type: "offer",
           link: "/student/courses",
         });
+        setSendWhatsApp(false);
+        setWhatsAppCustomParams("");
         fetchHistory();
       } else {
         setErrorMsg(data.message || "Failed to broadcast notification");
@@ -515,6 +534,79 @@ export default function AdminNotifications() {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Optional WhatsApp Template Dispatch */}
+              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendWhatsApp}
+                    onChange={(e) => setSendWhatsApp(e.target.checked)}
+                    className="mt-0.5 accent-emerald-600"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                      <MessageSquare size={14} className="text-emerald-600" />
+                      <span>Also Send via WhatsApp Template</span>
+                    </div>
+                    <p className="text-[11px] text-emerald-800/80 mt-0.5">
+                      Dispatches to students with valid phone numbers. Any recipient who opted out (<code>STOP</code>) is automatically excluded.
+                    </p>
+                  </div>
+                </label>
+
+                {sendWhatsApp && (
+                  <div className="space-y-2.5 pt-2 border-t border-emerald-200/70">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
+                          Approved Meta Template Name
+                        </label>
+                        <input
+                          type="text"
+                          value={whatsAppTemplateName}
+                          onChange={(e) => setWhatsAppTemplateName(e.target.value)}
+                          placeholder="hello_world or approved_template_name"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-mono text-stone-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
+                          Language
+                        </label>
+                        <input
+                          type="text"
+                          value={whatsAppTemplateLanguage}
+                          onChange={(e) => setWhatsAppTemplateLanguage(e.target.value)}
+                          placeholder="en_US"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-mono text-stone-900"
+                        />
+                      </div>
+                    </div>
+
+                    {whatsAppTemplateName.trim() !== "hello_world" && (
+                      <>
+                        <label className="flex items-center gap-2 text-xs text-emerald-900 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={whatsAppIncludeTitle}
+                            onChange={(e) => setWhatsAppIncludeTitle(e.target.checked)}
+                            className="accent-emerald-600"
+                          />
+                          <span>Pass Student Name ({`{{1}}`}) &amp; Broadcast Title ({`{{2}}`}) automatically</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={whatsAppCustomParams}
+                          onChange={(e) => setWhatsAppCustomParams(e.target.value)}
+                          placeholder="Optional extra variables (comma-separated)"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs text-stone-900"
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Submit Button */}
