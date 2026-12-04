@@ -1919,6 +1919,12 @@ export default function AdminMarketingPage() {
                           <div>Permissions: {cap.permissionGranted ? "Granted" : "Missing scopes"}</div>
                         )}
                         {cap.instagramUsername && <div>Linked: @{cap.instagramUsername}</div>}
+                        {cap.liveCheck && (
+                          <div className="mt-1 space-y-0.5 text-[11px]">
+                            <div>Number: {cap.liveCheck.displayPhoneNumber || (cap.liveCheck.phoneReachable ? "Connected" : cap.liveCheck.phoneError || "Unreachable")}</div>
+                            <div>Webhook Subscribed: {cap.liveCheck.webhookSubscribed ? "Yes" : `No${cap.liveCheck.wabaError ? ` (${cap.liveCheck.wabaError})` : ""}`}</div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
