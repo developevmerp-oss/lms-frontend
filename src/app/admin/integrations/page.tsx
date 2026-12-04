@@ -179,7 +179,7 @@ export default function AdminIntegrationsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-stone-900">Meta WhatsApp Cloud</h3>
-                  <p className="text-xs text-stone-500">API {health?.whatsapp?.apiVersion || "v22.0"}</p>
+                  <p className="text-xs text-stone-500">API {health?.whatsapp?.apiVersion || "v26.0"}</p>
                 </div>
               </div>
               {getStatusBadge(health?.whatsapp?.status)}
@@ -218,7 +218,7 @@ export default function AdminIntegrationsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-stone-900">Facebook Page Publishing</h3>
-                  <p className="text-xs text-stone-500">Graph API {health?.facebook?.apiVersion || "v22.0"}</p>
+                  <p className="text-xs text-stone-500">Graph API {health?.facebook?.apiVersion || "v26.0"}</p>
                 </div>
               </div>
               {getStatusBadge(health?.facebook?.status)}
@@ -255,7 +255,7 @@ export default function AdminIntegrationsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-stone-900">Instagram Professional</h3>
-                  <p className="text-xs text-stone-500">Graph API {health?.instagram?.apiVersion || "v22.0"}</p>
+                  <p className="text-xs text-stone-500">Graph API {health?.instagram?.apiVersion || "v26.0"}</p>
                 </div>
               </div>
               {getStatusBadge(health?.instagram?.status)}
@@ -325,7 +325,7 @@ export default function AdminIntegrationsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-stone-900">Meta Marketing API</h3>
-                  <p className="text-xs text-stone-500">API {health?.meta_marketing?.apiVersion || "v22.0"}</p>
+                  <p className="text-xs text-stone-500">API {health?.meta_marketing?.apiVersion || "v26.0"}</p>
                 </div>
               </div>
               {getStatusBadge(health?.meta_marketing?.status)}
@@ -340,7 +340,9 @@ export default function AdminIntegrationsPage() {
               </div>
               <div className="flex justify-between">
                 <span>API Version Lifecycle:</span>
-                <span className="text-emerald-700 font-semibold">v22.0 (Active)</span>
+                <span className="text-emerald-700 font-semibold">
+                  {health?.meta_marketing?.apiVersion || "v26.0"} (Active)
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Draft Safety Guard:</span>
@@ -426,7 +428,7 @@ export default function AdminIntegrationsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 p-6 border-b border-stone-100">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 p-6 border-b border-stone-100">
             <div className="bg-stone-50 p-4 rounded-xl border border-stone-200">
               <div className="text-xs font-semibold text-stone-500">WhatsApp Messaging</div>
               <div className="text-lg font-bold text-stone-900 mt-1">
@@ -448,12 +450,22 @@ export default function AdminIntegrationsPage() {
             </div>
 
             <div className="bg-stone-50 p-4 rounded-xl border border-stone-200">
+              <div className="text-xs font-semibold text-stone-500">Meta Social Publishing</div>
+              <div className="text-lg font-bold text-stone-900 mt-1">
+                ₹{usage?.byIntegration?.meta_social?.totalCostInr?.toFixed(2) || "0.00"}
+              </div>
+              <div className="text-xs text-stone-400 mt-0.5">
+                {usage?.byIntegration?.meta_social?.totalUnits || 0} posts & replies
+              </div>
+            </div>
+
+            <div className="bg-stone-50 p-4 rounded-xl border border-stone-200">
               <div className="text-xs font-semibold text-stone-500">Meta Ads Acquisition</div>
               <div className="text-lg font-bold text-stone-900 mt-1">
                 ₹{usage?.byIntegration?.meta_ads?.totalCostInr?.toFixed(2) || "0.00"}
               </div>
               <div className="text-xs text-stone-400 mt-0.5">
-                {usage?.byIntegration?.meta_ads?.totalUnits || 0} clicks
+                {usage?.byIntegration?.meta_ads?.totalUnits || 0} clicks / leads
               </div>
             </div>
 

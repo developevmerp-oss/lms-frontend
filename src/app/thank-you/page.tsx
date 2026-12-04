@@ -41,7 +41,7 @@ export default function ThankYouPage() {
   const offerSectionRef = useRef<HTMLDivElement>(null);
 
   const [prepVideoUrl, setPrepVideoUrl] = useState<string | null>(null);
-  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState<string>("https://chat.whatsapp.com/sample-art-webinar-vip");
+  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState<string>("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -440,15 +440,17 @@ export default function ThankYouPage() {
             </ul>
 
             <div className="pt-2 flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-              <a
-                href={whatsappGroupUrl || "https://chat.whatsapp.com/sample-art-webinar-vip"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black rounded-2xl text-base transition-all shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2.5 hover:scale-[1.02] cursor-pointer"
-              >
-                <MessageCircle size={20} />
-                Join the WhatsApp Group →
-              </a>
+              {whatsappGroupUrl && (
+                <a
+                  href={whatsappGroupUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black rounded-2xl text-base transition-all shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2.5 hover:scale-[1.02] cursor-pointer"
+                >
+                  <MessageCircle size={20} />
+                  Join the WhatsApp Group →
+                </a>
+              )}
 
               <a
                 href={googleCalendarUrl}
