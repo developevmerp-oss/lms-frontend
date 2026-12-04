@@ -28,7 +28,7 @@ import { getComputedTierPricing, parseNumericPrice } from "@/utils/tierPricing";
 import { trackingService } from "@/services/trackingService";
 
 export interface TierInfo {
-  code: "L0" | "L1" | "L2" | "L3" | "L3+";
+  code: string;
   name: string;
   thumbnail?: string | null;
   numericPrice: number;
@@ -194,10 +194,25 @@ export const TierPurchaseModal = ({
     }
   }, [isOpen, preselectedTier, targetTierCode]);
 
-  const baseTier = TIERS_CATALOG.find((t) => t.code === selectedCode) || TIERS_CATALOG[1];
   const liveTierMatch = liveTiers.find(
     (lt) => (lt.code || lt.levelCode || "").toUpperCase() === selectedCode.toUpperCase()
   );
+  const catalogMatch = TIERS_CATALOG.find(
+    (t) => t.code.toUpperCase() === selectedCode.toUpperCase()
+  );
+  const baseTier: TierInfo = catalogMatch || {
+    code: selectedCode.toUpperCase(),
+    name: liveTierMatch?.name || `${selectedCode.toUpperCase()} Membership`,
+    price: liveTierMatch?.price || "₹4,999",
+    originalPrice: liveTierMatch?.originalPrice || liveTierMatch?.price || "₹4,999",
+    numericPrice: parseNumericPrice(liveTierMatch?.price) || 4999,
+    icon: liveTierMatch?.icon || "✨",
+    badgeColor: "amber",
+    description: liveTierMatch?.description || "Full access to all masterclasses included in this membership tier.",
+    benefits: liveTierMatch?.description
+      ? [liveTierMatch.description, "Lifetime or configured validity access", "Certificate eligibility upon completion"]
+      : ["Full access to all masterclasses in this membership tier", "Instant auto-activation after payment"],
+  };
 
   // Dynamic base price extracted from live database
   const dynamicBasePriceStr = liveTierMatch?.price || baseTier.price;
@@ -446,118 +461,144 @@ export const TierPurchaseModal = ({
 
   if (!isOpen) return null;
 
+  const vDays =
+    liveTierMatch?.validityDays !== undefined && liveTierMatch?.validityDays !== null
+      ? Number(liveTierMatch.validityDays)
+      : 0;
+  let vText = "Lifetime Access";
+  if (vDays === 30) vText = "1 Month Validity";
+  else if (vDays === 90) vText = "3 Months Validity";
+  else if (vDays === 180) vText = "6 Months Validity";
+  else if (vDays === 365) vText = "1 Year Validity";
+  else if (vDays === 1095) vText = "3 Years Validity";
+  else if (vDays > 0) vText = `${vDays} Days Validity`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in duration-200 font-sans">
-      <div className="relative w-full max-w-2xl rounded-3xl border border-[#ecdccb] bg-white p-6 sm:p-8 shadow-2xl text-stone-900 max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-        
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in duration-200 font-sans">
+      <div className="relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-[#ecdccb] bg-[#faf8f5] shadow-2xl text-stone-900 max-h-[92vh] sm:max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+        {/* Mobile Drag Handle */}
+        <div className="w-10 h-1 rounded-full bg-stone-300 mx-auto mt-2.5 sm:hidden shrink-0" />
+
         {/* Header */}
-        <div className="flex justify-between items-start pb-4 border-b border-stone-200 shrink-0">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f5ded0] bg-[#fde5d6] px-3 py-0.5 text-xs font-bold uppercase tracking-wider text-[#942008] mb-1.5">
-              <Trophy size={13} /> Razorpay Secure Checkout
-            </span>
-            <h2 className="text-2xl font-black text-white">
-              Unlock Next-Level Curriculum &amp; Masterclasses
-            </h2>
-            <p className="text-xs text-stone-500 mt-1">
-              Directly purchase any level with UPI, Cards, Netbanking via Razorpay — no prerequisite completion needed!
-            </p>
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 pt-3 sm:pt-5 pb-3.5 border-b border-[#ecdccb]/80 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#fff5ee] border border-[#f5ded0] flex items-center justify-center text-[#c4431d] shrink-0">
+              <Award size={20} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-stone-900 leading-tight truncate">
+                Purchase Membership
+              </h2>
+              <p className="text-xs text-stone-500 truncate mt-0.5">
+                Unlock courses, masterclasses &amp; mentorship
+              </p>
+            </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 hover:bg-stone-100 rounded-full text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white hover:bg-stone-100 border border-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            aria-label="Close modal"
           >
-            <X size={20} />
+            <X size={17} />
           </button>
         </div>
 
-        <div className="overflow-y-auto py-6 space-y-6 flex-1 pr-1">
-          {/* Level Selector Tabs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {TIERS_CATALOG.filter((tier) => {
-              const liveMatch = liveTiers.find((lt) => (lt.code || lt.levelCode || "").toUpperCase() === tier.code.toUpperCase());
-              if (liveMatch && liveMatch.isPublished === false) return false;
-              return true;
-            }).map((tier) => {
-              const isSelected = selectedCode === tier.code;
-              const pricing = getComputedTierPricing(tier.code, liveTiers, campaignOffers);
-              const liveMatch = liveTiers.find((lt) => (lt.code || lt.levelCode || "").toUpperCase() === tier.code.toUpperCase());
+        {/* Scrollable Content */}
+        <div className="overflow-y-auto px-4 sm:px-6 py-4 space-y-3.5 sm:space-y-4 flex-1">
+          {/* Card 1: Selected Membership Summary */}
+          <div className="bg-white border border-[#ecdccb] rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+            {mergedTier.thumbnail && (
+              <div className="w-full aspect-video rounded-xl overflow-hidden border border-stone-200/80 bg-stone-100">
+                <img
+                  src={getImageUrl(mergedTier.thumbnail)}
+                  alt={mergedTier.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
 
-              return (
-                <button
-                  key={tier.code}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCode(tier.code);
-                    setSelectedOfferId(null);
-                  }}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
-                    isSelected
-                      ? "bg-[#fde5d6]/50 border-[#c4431d] ring-2 ring-[#c4431d]/30"
-                      : "bg-[#faf8f5] border-stone-200 hover:border-stone-300"
-                  }`}
-                >
-                  {liveMatch?.thumbnail && (
-                    <div className="w-full h-12 -mt-3 -mx-3 mb-2 rounded-t-xl overflow-hidden relative group/thumb border-b border-stone-200 shrink-0">
-                      <img
-                        src={getImageUrl(liveMatch.thumbnail)}
-                        alt={pricing.name}
-                        className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-300"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-stone-900/60 via-transparent to-transparent" />
-                    </div>
-                  )}
-                  <div>
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-lg">{liveMatch?.icon || tier.icon}</span>
-                      <span className="text-xs font-black text-[#942008] uppercase">
-                        {tier.code}
-                      </span>
-                    </div>
-                    <h4 className="text-xs font-black text-white truncate">{pricing.name}</h4>
-                  </div>
-                  <div className="text-xs font-black text-amber-400 font-mono mt-1 flex flex-col">
-                    {pricing.hasOffer ? (
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-xs text-amber-300 font-bold">{pricing.finalPrice}</span>
-                        <span className="text-xs text-red-400 font-bold">{pricing.discountLabel}</span>
-                      </div>
-                    ) : (
-                      <span>{pricing.finalPrice}</span>
-                    )}
-                  </div>
-                  {liveMatch?.installmentsEnabled && Array.isArray(liveMatch?.installmentPlans) && liveMatch.installmentPlans.length > 0 && (
-                    <span className="mt-1 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded inline-block text-center truncate">
-                      💳 Installments Available
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-lg sm:text-xl shrink-0">{mergedTier.icon}</span>
+                <h3 className="text-base sm:text-lg font-black text-stone-900 leading-snug">
+                  {mergedTier.name}
+                </h3>
+              </div>
+              <span className="text-[11px] font-bold text-stone-600 bg-stone-100 border border-stone-200 px-2.5 py-0.5 rounded-full shrink-0">
+                {vText}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-2xl sm:text-3xl font-black text-[#c4431d] font-mono tracking-tight">
+                {isPayingInstallment
+                  ? `₹${autoInstallmentRounded.toLocaleString("en-IN")}`
+                  : `₹${finalNumericPrice.toLocaleString("en-IN")}`}
+              </span>
+
+              {isPayingInstallment ? (
+                <span className="text-xs font-bold text-stone-500">
+                  (Installment 1 of {adminTotalInstallments})
+                </span>
+              ) : offerBadge ? (
+                <>
+                  <span className="text-sm text-stone-400 line-through font-mono">
+                    {mergedTier.price}
+                  </span>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#c4431d] bg-[#fff5ee] border border-[#f5ded0] px-2.5 py-0.5 rounded-full">
+                    {offerBadge}
+                  </span>
+                </>
+              ) : mergedTier.originalPrice &&
+                parseNumericPrice(mergedTier.originalPrice) > finalNumericPrice ? (
+                <>
+                  <span className="text-sm text-stone-400 line-through font-mono">
+                    {mergedTier.originalPrice}
+                  </span>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#c4431d] bg-[#fff5ee] border border-[#f5ded0] px-2.5 py-0.5 rounded-full">
+                    Special Offer
+                  </span>
+                </>
+              ) : null}
+            </div>
+
+            {mergedTier.description && (
+              <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                {mergedTier.description}
+              </p>
+            )}
           </div>
 
           {/* Multi-Offer Campaign Selector (When admin creates multiple offers for the same level) */}
           {matchingOffers.length > 1 && (
-            <div className="mb-3 p-3 bg-[#faf8f5] border border-stone-200 rounded-2xl">
-              <span className="text-xs font-bold text-stone-500 block mb-2">
-                🎉 {matchingOffers.length} Active Offers Available for {selectedCode} (Click to Switch):
+            <div className="p-3.5 bg-white border border-[#ecdccb] rounded-2xl">
+              <span className="text-xs font-bold text-stone-600 block mb-2">
+                🎉 {matchingOffers.length} Active Offers Available (Click to Switch):
               </span>
               <div className="flex flex-wrap gap-2">
                 {matchingOffers.map((off) => {
                   const isSel = (activeCampaignOffer?.id || matchingOffers[0]?.id) === off.id;
-                  const bdg = off.discountType === "percentage" ? `${off.discountValue}% OFF` : `₹${off.discountValue} OFF`;
+                  const bdg =
+                    off.discountType === "percentage"
+                      ? `${off.discountValue}% OFF`
+                      : `₹${off.discountValue} OFF`;
                   return (
                     <button
                       key={off.id}
                       type="button"
                       onClick={() => setSelectedOfferId(off.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
                         isSel
-                          ? "bg-gradient-to-r from-red-500 to-rose-600 text-white font-black shadow-md border border-red-400"
-                          : "bg-white border border-stone-200 text-stone-700 hover:text-stone-900"
+                          ? "bg-[#fff5ee] border-[#c4431d] text-[#942008] shadow-xs"
+                          : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
                       }`}
                     >
-                      <Tag size={12} /> {off.title} ({bdg})
+                      <Tag size={11} />
+                      <span>{off.title}</span>
+                      <span className="text-[10px] font-black bg-[#c4431d] text-white px-1.5 py-0.5 rounded">
+                        {bdg}
+                      </span>
                     </button>
                   );
                 })}
@@ -567,324 +608,139 @@ export const TierPurchaseModal = ({
 
           {/* Installment Payment Mode Toggle (When Admin enables installments on this level) */}
           {hasInstallmentOption && (
-            <div className="p-1.5 bg-[#faf8f5] border border-stone-200 rounded-2xl flex items-center gap-1.5">
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white border border-[#ecdccb]">
               <button
                 type="button"
                 onClick={() => setPaymentMode("full")}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   paymentMode === "full"
-                    ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-bold shadow-md"
-                    : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                    ? "bg-[#fff5ee] text-[#942008] border border-[#f5ded0]"
+                    : "text-stone-500 hover:text-stone-800"
                 }`}
               >
-                <Tag size={13} /> Pay in Full ({offerBadge ? `₹${finalNumericPrice.toLocaleString("en-IN")}` : mergedTier.price})
+                Full Payment
               </button>
               <button
                 type="button"
                 onClick={() => setPaymentMode("installment")}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   paymentMode === "installment"
-                    ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-bold shadow-md"
-                    : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                    ? "bg-[#fff5ee] text-[#942008] border border-[#f5ded0]"
+                    : "text-stone-500 hover:text-stone-800"
                 }`}
               >
-                <CreditCard size={13} /> Pay in Installments
-                <span className="text-xs px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 rounded font-black border border-emerald-500/30">
-                  Easy EMIs
-                </span>
+                Pay in {adminTotalInstallments} EMIs
               </button>
             </div>
           )}
 
-          {/* Fixed Admin-Configured Installment Plan Display */}
+          {/* Installment Breakdown (When EMI mode selected) */}
           {isPayingInstallment && (
-            <div className="p-5 rounded-3xl bg-[#faf8f5] border border-stone-200 space-y-4 shadow-sm animate-in fade-in zoom-in-95 duration-200">
-              <div className="flex items-center justify-between pb-2 border-b border-stone-200">
-                <span className="text-xs font-black text-cyan-400 uppercase tracking-wide flex items-center gap-1.5">
-                  <CreditCard size={15} /> Official Installment Structure
+            <div className="p-4 rounded-2xl bg-white border border-[#ecdccb] space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-stone-900 uppercase tracking-wide flex items-center gap-1.5">
+                  <CreditCard size={14} className="text-[#c4431d]" /> Installment Schedule
                 </span>
-                <span className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-bold">
-                  ⚡ 1st Installment Unlocks Curriculum
-                </span>
-              </div>
-
-              {/* Fixed Total Instalments (Admin-Defined) */}
-              <div className="p-4 rounded-2xl bg-white border border-stone-200 flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-stone-800">
-                      Total Instalments
-                    </span>
-                    <span className="text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      Configured by Academy
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-500 mt-1">
-                    Divided into <strong className="text-white">{adminTotalInstallments} equal instalments</strong> of{" "}
-                    <strong className="text-emerald-400 font-mono">₹{autoInstallmentRounded.toLocaleString("en-IN")}</strong> each
-                  </p>
-                </div>
-                <div className="text-right shrink-0 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200">
-                  <span className="text-xl font-black font-mono text-cyan-400">
-                    {adminTotalInstallments}
-                  </span>
-                  <span className="text-xs text-stone-500 block font-bold uppercase tracking-wider">
-                    Instalments
-                  </span>
-                </div>
-              </div>
-
-              {/* Instalment Period Dropdown */}
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1.5 flex items-center justify-between">
-                  <span>Select Payment Frequency</span>
-                  <span className="text-xs text-stone-500 font-normal">Available Cycles</span>
-                </label>
-                <select
-                  value={customPeriod}
-                  onChange={(e) => setCustomPeriod(e.target.value)}
-                  className="w-full bg-white border border-stone-300 rounded-xl px-4 py-2.5 text-xs text-stone-900 font-bold focus:outline-none focus:border-[#c4431d] transition-all cursor-pointer"
-                >
-                  {enabledFrequencies.map((f) => (
-                    <option key={f.frequency} value={f.frequency}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-xs text-stone-500 mt-1 block">
-                  Select payment cycle interval allowed by instructor.
+                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  {adminTotalInstallments} × ₹{autoInstallmentRounded.toLocaleString("en-IN")}
                 </span>
               </div>
 
-              {/* Dynamic Breakdown List */}
-              <div className="space-y-2 pt-2">
+              <select
+                value={customPeriod}
+                onChange={(e) => setCustomPeriod(e.target.value)}
+                className="w-full bg-[#faf8f5] border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-900 font-bold focus:outline-none focus:border-[#c4431d] cursor-pointer"
+              >
+                {enabledFrequencies.map((f) => (
+                  <option key={f.frequency} value={f.frequency}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+
+              <div className="space-y-1.5">
                 {Array.from({ length: adminTotalInstallments }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between p-3 rounded-2xl bg-white border border-stone-200 transition-all hover:border-stone-300"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#faf8f5] border border-stone-200/80 text-xs"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-xs">
-                        {idx + 1}
-                      </div>
-                      <div>
-                        <span className="font-black text-white text-xs block">
-                          {getOrdinal(idx + 1)} Instalment
-                        </span>
-                        <span className="text-xs text-stone-600 font-medium">
-                          {getPeriodOffsetLabel(idx, customPeriod)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-black font-mono text-white text-sm">
-                        ₹{autoInstallmentRounded.toLocaleString("en-IN")}
-                      </span>
-                      {idx === 0 && (
-                        <span className="block text-xs font-bold text-emerald-400">
-                          Due Today (DOP)
-                        </span>
-                      )}
-                    </div>
+                    <span className="font-bold text-stone-800">
+                      {getOrdinal(idx + 1)} Instalment ({getPeriodOffsetLabel(idx, customPeriod)})
+                    </span>
+                    <span className="font-black font-mono text-stone-900">
+                      ₹{autoInstallmentRounded.toLocaleString("en-IN")}
+                    </span>
                   </div>
                 ))}
-              </div>
-
-              {/* Important Information */}
-              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-1.5 text-xs">
-                <h5 className="font-black text-stone-800 text-xs flex items-center gap-1.5">
-                  <Info size={13} className="text-[#c4431d]" /> Important Information
-                </h5>
-                <ul className="space-y-1 text-xs text-stone-600 list-disc list-inside">
-                  <li>
-                    Please note that if the student fails to pay his instalments on time, access to upcoming curriculum may be temporarily placed on hold until renewed.
-                  </li>
-                  <li>The 1st instalment unlocks full curriculum access immediately today.</li>
-                  <li>
-                    Automated installment reminders will be notified on your student dashboard.
-                  </li>
-                </ul>
-              </div>
-
-              {/* Bottom Price Summary & Create Action */}
-              <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-stone-200">
-                <div>
-                  <span className="text-xs text-stone-600 block font-medium">
-                    {adminTotalInstallments} instalments · ₹{autoInstallmentRounded.toLocaleString("en-IN")} each
-                  </span>
-                  <span className="text-sm md:text-base font-black text-white font-mono">
-                    Total price: ₹{finalNumericPrice.toLocaleString("en-IN", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleRazorpayPayment}
-                  disabled={isProcessing}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-black text-xs md:text-sm shadow-md shadow-[#c4431d]/25 transition-all hover:scale-105 cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
-                >
-                  {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
-                  {isProcessing ? "Processing..." : "Create Instalment"}
-                </button>
               </div>
             </div>
           )}
 
-          {/* Selected Tier Detail Card */}
-          <div className="rounded-3xl border border-stone-200 bg-[#faf8f5] overflow-hidden shadow-xs">
-            {/* Level Banner Image / Thumbnail (if available) */}
-            {mergedTier.thumbnail && (
-              <div className="w-full h-36 sm:h-44 relative overflow-hidden border-b border-stone-200 group/banner">
-                <img
-                  src={getImageUrl(mergedTier.thumbnail)}
-                  alt={mergedTier.name}
-                  className="w-full h-full object-cover group-hover/banner:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-stone-900/60 via-stone-900/20 to-transparent" />
-                <div className="absolute top-3 left-3 flex items-center gap-2">
-                  <span className="bg-white/90 backdrop-blur-md text-[#942008] text-xs font-black px-3 py-1 rounded-full border border-[#f5ded0] uppercase tracking-wider shadow-xs">
-                    {mergedTier.code} Tier Banner
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="p-5 sm:p-6">
-            {offerBadge && mergedTier.offerTitle && !isPayingInstallment && (
-              <div className="mb-4 p-2.5 rounded-2xl bg-[#fde5d6]/70 border border-[#f5ded0] flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-[#942008] flex items-center gap-1.5">
-                  🎁 {mergedTier.offerTitle}
-                </span>
-                <span className="text-xs font-black text-white bg-gradient-to-r from-red-500 to-rose-600 px-2.5 py-0.5 rounded-lg shadow-md animate-pulse flex items-center gap-1">
-                  <Flame size={10} /> {offerBadge} ACTIVE
-                </span>
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#fde5d6] border border-[#f5ded0] flex items-center justify-center text-2xl shrink-0">
-                  {mergedTier.icon}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-[#942008] uppercase tracking-wider block">
-                      {mergedTier.code} Tier Enrollment
-                    </span>
-                    {(() => {
-                      const vDays = liveTierMatch?.validityDays !== undefined && liveTierMatch?.validityDays !== null ? Number(liveTierMatch.validityDays) : 0;
-                      let vText = "♾️ Lifetime Access";
-                      if (vDays === 30) vText = "⏱️ 1 Month Validity";
-                      else if (vDays === 90) vText = "⏱️ 3 Months Validity";
-                      else if (vDays === 180) vText = "⏱️ 6 Months Validity";
-                      else if (vDays === 365) vText = "⏱️ 1 Year Validity";
-                      else if (vDays === 1095) vText = "⏱️ 3 Years Validity";
-                      else if (vDays > 0) vText = `⏳ ${vDays} Days Validity`;
-
-                      return (
-                        <span className="text-xs font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 rounded-full">
-                          {vText}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                  <h3 className="text-xl font-black text-white">{mergedTier.name}</h3>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:items-end">
-                <div className="flex items-baseline gap-2">
-                  {isPayingInstallment ? (
-                    <>
-                      <span className="text-2xl font-black text-amber-400 font-mono">
-                        ₹{autoInstallmentRounded.toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-xs text-stone-500 font-sans font-bold">
-                        (Installment 1 of {adminTotalInstallments})
-                      </span>
-                    </>
-                  ) : offerBadge ? (
-                    <>
-                      <span className="text-xs text-stone-400 line-through font-mono">
-                        {mergedTier.price}
-                      </span>
-                      <span className="text-2xl font-black text-amber-400 font-mono">
-                        ₹{finalNumericPrice.toLocaleString("en-IN")}
-                      </span>
-                      <span className="bg-gradient-to-r from-red-500 to-rose-600 text-white font-black text-xs px-2 py-0.5 rounded-lg shadow-md flex items-center gap-1 animate-pulse">
-                        <Flame size={10} /> {offerBadge}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-2xl font-black text-amber-400 font-mono">
-                        {mergedTier.price}
-                      </span>
-                      {mergedTier.originalPrice && mergedTier.originalPrice !== mergedTier.price && (
-                        <span className="text-xs text-stone-400 line-through font-mono">
-                          {mergedTier.originalPrice}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-                <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full mt-0.5">
-                  Instant Auto-Activation
-                </span>
-              </div>
-            </div>
-
-            <p className="text-xs text-stone-600 mt-3 leading-relaxed">
-              {mergedTier.description}
-            </p>
-
-            {/* Benefits Checklist */}
-            <div className="mt-4 pt-4 border-t border-stone-200 space-y-2">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block">
-                Included in this Membership:
-              </span>
+          {/* Card 2: What You Will Unlock */}
+          <div className="bg-white border border-[#ecdccb] rounded-2xl p-4 sm:p-5 shadow-2xs">
+            <h4 className="text-sm sm:text-base font-bold text-stone-900 mb-3">
+              What You Will Unlock
+            </h4>
+            <div className="space-y-2.5">
               {mergedTier.benefits.map((b, i) => (
-                <div key={i} className="flex items-start gap-2 text-xs text-stone-700">
-                  <CheckCircle2 size={14} className="text-emerald-400 shrink-0 mt-0.5" />
-                  <span>{b}</span>
+                <div key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-stone-700">
+                  <span className="w-5 h-5 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <CheckCircle2 size={14} />
+                  </span>
+                  <span className="leading-snug">{b}</span>
                 </div>
               ))}
             </div>
           </div>
-        </div>
+
+          {/* Card 3: WhatsApp Assistance Banner */}
+          <div className="bg-[#effaf5] border border-[#c7ead9] rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white border border-[#c7ead9] flex items-center justify-center text-[#15803d] shrink-0">
+                <MessageCircle size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-stone-900 leading-snug">
+                  Need assistance or EMI option?
+                </p>
+                <p className="text-[11px] sm:text-xs text-stone-600 leading-snug mt-0.5">
+                  Chat directly with Vrajangna Ma&apos;am&apos;s team on WhatsApp
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleWhatsAppHelp}
+              className="px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-[#c7ead9] text-[#15803d] font-bold text-xs sm:text-sm transition-colors cursor-pointer shrink-0"
+            >
+              Chat
+            </button>
+          </div>
 
           {successMsg && (
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm font-bold flex items-center gap-2">
-              <CheckCircle2 size={18} /> {successMsg}
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs sm:text-sm font-bold flex items-center gap-2">
+              <CheckCircle2 size={16} className="shrink-0" />
+              <span>{successMsg}</span>
             </div>
           )}
         </div>
 
-        {/* Footer Actions with Razorpay Checkout */}
-        <div className="pt-4 border-t border-stone-200 flex flex-col sm:flex-row items-center gap-3 shrink-0">
+        {/* Sticky Footer CTA */}
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#faf8f5] border-t border-[#ecdccb]/80 shrink-0">
           <button
             type="button"
             onClick={handleRazorpayPayment}
             disabled={isProcessing}
-            className="w-full sm:flex-1 py-3 px-5 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-black text-sm rounded-xl shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-2 transition-all hover:scale-[1.02] cursor-pointer disabled:opacity-60"
+            className="w-full py-3.5 px-5 bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-sm sm:text-base rounded-2xl shadow-md shadow-[#c4431d]/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
           >
-            {isProcessing ? <Loader2 size={17} className="animate-spin" /> : <CreditCard size={17} />}
-            {isProcessing
-              ? "Opening Razorpay..."
-              : isPayingInstallment
-              ? `Pay 1st Installment (₹${effectivePayAmount.toLocaleString("en-IN")}) with Razorpay`
-              : `Pay ₹${effectivePayAmount.toLocaleString("en-IN")} with Razorpay`}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleWhatsAppHelp}
-            className="w-full sm:w-auto py-3 px-4 border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <MessageCircle size={15} className="text-emerald-400" /> WhatsApp Support
+            {isProcessing ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} className="fill-white" />}
+            <span>
+              {isProcessing
+                ? "Opening Razorpay..."
+                : isPayingInstallment
+                ? `Pay 1st Installment • ₹${effectivePayAmount.toLocaleString("en-IN")}`
+                : `Enroll & Purchase • ₹${effectivePayAmount.toLocaleString("en-IN")}`}
+            </span>
           </button>
         </div>
       </div>

@@ -272,6 +272,11 @@ export default function StudentCourses() {
   });
   const [campaignOffers, setCampaignOffers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const fetchStudentData = () => {
     setIsLoading(true);
@@ -703,14 +708,24 @@ export default function StudentCourses() {
       />
 
       <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-        <div className="mb-6 flex flex-wrap items-center justify-end gap-4">
-          <button
-            onClick={() => setPurchaseModal({ isOpen: true, tierCode: studentLevelCode === "L0" ? "L1" : studentLevelCode === "L1" ? "L2" : "L3" })}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs transition-all hover:scale-105 shadow-md shadow-[#c4431d]/25 cursor-pointer self-start md:self-auto"
-          >
-            <Zap size={16} /> Upgrade Membership Level
-          </button>
-        </div>
+        {(() => {
+          if (!isMounted) return null;
+          const nextLockedTier = [...levelTiers]
+            .filter((t: any) => t.isPublished !== false && t.code && !isLevelUnlocked(t.code))
+            .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))[0];
+
+          if (!nextLockedTier) return null;
+          return (
+            <div className="mb-6 flex flex-wrap items-center justify-end gap-4">
+              <button
+                onClick={() => setPurchaseModal({ isOpen: true, tierCode: nextLockedTier.code })}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs transition-all hover:scale-105 shadow-md shadow-[#c4431d]/25 cursor-pointer self-start md:self-auto"
+              >
+                <Zap size={16} /> Upgrade Membership Level
+              </button>
+            </div>
+          );
+        })()}
 
         {purchaseSuccessMsg && (
           <div className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm font-bold flex items-center gap-2 animate-fadeIn">
@@ -868,7 +883,7 @@ export default function StudentCourses() {
                           }`}
                       >
                         {/* Level Banner Image Thumbnail */}
-                        <div className="relative w-full h-44 bg-[#faf8f5] overflow-hidden border-b border-stone-200/80 group/thumb">
+                        <div className="relative w-full aspect-video bg-[#faf8f5] overflow-hidden border-b border-stone-200/80 group/thumb">
                           {cardImage ? (
                             <img
                               src={cardImage}
@@ -898,7 +913,7 @@ export default function StudentCourses() {
                             </div>
                           )}
                           */}
-                          {tierPricing.hasOffer && (
+                          {!isUnlocked && tierPricing.hasOffer && (
                             <div className="absolute top-3 right-3 z-10">
                               <span className="bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-black text-xs px-2.5 py-1 rounded-lg shadow-md shadow-[#c4431d]/25 uppercase tracking-wider">
                                 {tierPricing.discountLabel}
@@ -916,7 +931,11 @@ export default function StudentCourses() {
                               </span>
                               */}
                               <div className="flex flex-col items-end">
-                                {tierPricing.hasOffer ? (
+                                {isUnlocked ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <Check size={11} className="stroke-[3]" /> Unlocked
+                                  </span>
+                                ) : tierPricing.hasOffer ? (
                                   <div className="flex items-center gap-1.5">
                                     <span className="text-xs text-stone-400 line-through font-mono">{tierPricing.originalPrice}</span>
                                     <span className="text-base font-black text-stone-900 font-mono">{tierPricing.finalPrice}</span>
@@ -1031,9 +1050,12 @@ export default function StudentCourses() {
               const currentLvl = (expandedLevel || selectedCourse?.levelCode || "L0").toUpperCase();
               const isStandaloneCourse =
                 currentLvl === "STANDALONE" ||
-                !selectedCourse?.levelCode ||
-                selectedCourse?.levelCode?.toUpperCase() === "NONE" ||
-                selectedCourse?.levelCode?.toUpperCase() === "STANDALONE";
+                currentLvl === "NONE" ||
+                (selectedCourse
+                  ? !selectedCourse.levelCode ||
+                    selectedCourse.levelCode.toUpperCase() === "NONE" ||
+                    selectedCourse.levelCode.toUpperCase() === "STANDALONE"
+                  : false);
 
               const matchedTier = levelTiers.find((t: any) => (t.code || "").toUpperCase() === currentLvl);
               const cfg = LEVEL_TIER_CONFIG[currentLvl] || LEVEL_TIER_CONFIG["L0"];
@@ -1209,16 +1231,15 @@ export default function StudentCourses() {
                                         handleOpenCourse(c);
                                         setMobileCourseView("detail");
                                       }}
-                                      className={`p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all duration-500 ${
-                                        isHighlighted
-                                          ? "ring-2 ring-[#c4431d] border-2 border-[#c4431d] bg-[#fff5ee] shadow-md scale-[1.01]"
-                                          : isSelected
+                                      className={`p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all duration-500 ${isHighlighted
+                                        ? "ring-2 ring-[#c4431d] border-2 border-[#c4431d] bg-[#fff5ee] shadow-md scale-[1.01]"
+                                        : isSelected
                                           ? "border-2 border-[#f0c2a4] bg-[#fff8f4] shadow-xs"
                                           : "border border-stone-200/80 bg-white hover:bg-stone-50/80 hover:border-stone-300"
-                                      }`}
+                                        }`}
                                     >
                                       {/* Course Thumbnail */}
-                                      <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-stone-100 shrink-0 border border-stone-200/70 shadow-xs">
+                                      <div className="relative w-20 sm:w-24 aspect-video rounded-xl overflow-hidden bg-stone-100 shrink-0 border border-stone-200/70 shadow-xs">
                                         <img
                                           src={getImageUrl(cImg)}
                                           alt={c.title}
@@ -1288,7 +1309,7 @@ export default function StudentCourses() {
                         {activeCourse ? (
                           <>
                             {/* Course Banner */}
-                            <div className="relative w-full h-44 sm:h-52 rounded-2xl overflow-hidden border border-stone-200/80 bg-stone-900 shadow-sm shrink-0">
+                            <div className="relative w-full aspect-video rounded-2xl overflow-hidden border border-stone-200/80 bg-stone-900 shadow-sm shrink-0">
                               <img
                                 src={getImageUrl(activeCourse.image || activeCourse.flyerImage || (!isStandaloneCourse ? (matchedTier?.thumbnail || TIER_CARD_UI[activeCourse.levelCode || currentLvl]?.fallbackImage) : null) || "/images/courses/powder-secrets-flyer.jpeg")}
                                 alt={activeCourse.title}
@@ -1552,15 +1573,75 @@ export default function StudentCourses() {
                             )}
                           </>
                         ) : (
-                          <div className="flex flex-col items-center justify-center p-12 text-center h-full min-h-[320px] rounded-2xl bg-stone-50/50 border border-dashed border-stone-200">
-                            <div className="w-12 h-12 rounded-2xl bg-[#fff2ea] flex items-center justify-center text-[#e86034] mb-3">
-                              <BookOpen size={24} />
+                          <>
+                            {/* Membership Banner */}
+                            <div className="relative w-full aspect-video rounded-2xl overflow-hidden border border-stone-200/80 bg-stone-900 shadow-sm shrink-0">
+                              <img
+                                src={getImageUrl(matchedTier?.thumbnail || matchedTier?.image || matchedTier?.bannerImage || TIER_CARD_UI[currentLvl]?.fallbackImage || "/images/courses/powder-secrets-flyer.jpeg")}
+                                alt={tierName}
+                                className="w-full h-full object-cover"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-stone-950/60 via-transparent to-transparent pointer-events-none" />
+
+                              {/* Top-Left Badge on Banner */}
+                              <div className="absolute top-3 left-3 z-10">
+                                {isUnlocked ? (
+                                  <span className="bg-emerald-600/90 text-white font-bold text-xs px-3 py-1 rounded-full shadow-sm backdrop-blur-sm flex items-center gap-1.5">
+                                    <Crown size={12} className="text-white fill-white" /> Lifetime Access
+                                  </span>
+                                ) : (
+                                  <span className="bg-[#942008]/90 text-white font-bold text-xs px-3 py-1 rounded-full shadow-sm backdrop-blur-sm flex items-center gap-1.5">
+                                    <Lock size={12} /> Locked Membership
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            <h3 className="text-base font-bold text-stone-800">No Courses Available</h3>
-                            <p className="text-xs text-stone-500 max-w-sm mt-1 leading-relaxed">
-                              There are currently no courses published for this level tier.
-                            </p>
-                          </div>
+
+                            {/* Membership Title & Meta */}
+                            <div>
+                              <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-[#fde5d6] text-[#942008] border border-[#f5ded0] inline-block mb-1.5">
+                                {isStandaloneCourse ? "STANDALONE MASTERCLASS" : `${currentLvl} • ${tierName}`}
+                              </span>
+                              <h2 className="text-xl sm:text-2xl font-black text-stone-900 leading-tight mb-1">
+                                {tierName}
+                              </h2>
+                              <p className="text-xs text-stone-500 leading-relaxed mb-4 line-clamp-2">
+                                {matchedTier?.description || (
+                                  currentLvl === "L0" ? "Resin fundamentals, safety protocols, and foundational finishing techniques." :
+                                    currentLvl === "L1" ? "Coasters, fridge magnets, marbling, lotus pond, and beach theme creations." :
+                                      currentLvl === "L2" ? "Geode art, vein effect, Tree of Life clocks, and 3D wave masterclasses." :
+                                        "River wood tables, bridal varmala preservation, 3D photo art, concrete candles, and business scaling."
+                                )}
+                              </p>
+                            </div>
+
+                            {/* Empty Courses Message */}
+                            <div className="border border-dashed border-stone-300/80 rounded-2xl p-8 sm:p-10 flex flex-col items-center justify-center text-center bg-stone-50/20">
+                              <div className="w-12 h-12 rounded-2xl bg-[#fff2ea] flex items-center justify-center text-[#c4431d] mb-3">
+                                <BookOpen size={24} />
+                              </div>
+                              <h3 className="text-base sm:text-lg font-bold text-stone-900">
+                                {isStandaloneCourse ? "No Lessons Available Yet" : "No Courses Added Yet"}
+                              </h3>
+                              <p className="text-xs sm:text-sm text-stone-500 max-w-sm mt-1 leading-relaxed">
+                                {isStandaloneCourse
+                                  ? `There are no video lessons added for ${tierName} yet. Lessons will appear here once published.`
+                                  : `There are no courses added for ${tierName} yet. Courses will appear here once published by admin.`}
+                              </p>
+                            </div>
+
+                            {/* If entire tier is locked, show bottom Unlock CTA */}
+                            {!isUnlocked && (
+                              <button
+                                type="button"
+                                onClick={() => setPurchaseModal({ isOpen: true, tierCode: currentLvl })}
+                                className="mt-4 w-full py-3.5 bg-gradient-to-r from-[#b53310] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold rounded-2xl text-xs sm:text-sm text-center flex items-center justify-center gap-2 transition-all shadow-lg shadow-orange-950/15 cursor-pointer"
+                              >
+                                <Lock size={14} />
+                                <span>Unlock Entire {tierName} ({tierPricing.hasOffer ? `Offer: ${tierPricing.finalPrice}` : tierPricing.finalPrice}) →</span>
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1592,7 +1673,7 @@ export default function StudentCourses() {
             {/* Courses Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
               {displayedCourses.map((course, idx) => {
-                const isStandalone = !course.levelCode || course.levelCode.toUpperCase() === "NONE";
+                const isStandalone = !course.levelCode || course.levelCode.toUpperCase() === "NONE" || course.levelCode.toUpperCase() === "STANDALONE";
                 const lvl = isStandalone ? "NONE" : (course.levelCode || "L0").toUpperCase();
                 const cfg = LEVEL_TIER_CONFIG[lvl] || { name: "Individual Course", price: "Custom", color: "text-[#942008]", bg: "bg-[#fde5d6]", border: "border-[#f5ded0]" };
                 const unlocked = isCourseUnlocked(course);
@@ -1624,7 +1705,7 @@ export default function StudentCourses() {
                     className="rounded-3xl bg-white flex flex-col justify-between border border-stone-200/90 hover:border-stone-300 transition-all overflow-hidden shadow-sm hover:shadow-md"
                   >
                     {/* Standalone Course Banner Image Thumbnail (Matches Card 1 UI) */}
-                    <div className="relative w-full h-44 bg-[#faf8f5] overflow-hidden border-b border-stone-200/80 group/thumb">
+                    <div className="relative w-full aspect-video bg-[#faf8f5] overflow-hidden border-b border-stone-200/80 group/thumb">
                       {cardImage ? (
                         <>
                           <img
@@ -1661,7 +1742,7 @@ export default function StudentCourses() {
                         </span>
                       </div>
                       */}
-                      {offer && (
+                      {!unlocked && offer && (
                         <div className="absolute top-3 right-3 z-10">
                           <span className="bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white font-black text-xs px-2.5 py-1 rounded-lg shadow-md shadow-[#c4431d]/25 uppercase tracking-wider">
                             {offer.discountLabel}
@@ -1681,7 +1762,11 @@ export default function StudentCourses() {
                           </span>
                           */}
                           <div className="flex flex-col items-end">
-                            {offer ? (
+                            {unlocked ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <Check size={11} className="stroke-[3]" /> Unlocked
+                              </span>
+                            ) : offer ? (
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs text-stone-400 line-through font-mono">{displayOriginalPrice}</span>
                                 <span className="text-base font-black text-stone-900 font-mono">{displayFinalPrice}</span>
@@ -1697,15 +1782,15 @@ export default function StudentCourses() {
                           const vInfo = getCourseValidityInfo(course);
                           const validityDisplay = course.validityMonths
                             ? (course.validityMonths >= 12
-                                ? `${Math.round(course.validityMonths / 12)} Years Access`
-                                : `${course.validityMonths * 30} Days Access`)
+                              ? `${Math.round(course.validityMonths / 12)} Years Access`
+                              : `${course.validityMonths * 30} Days Access`)
                             : (course.validityDays !== undefined && course.validityDays !== null
-                                ? (course.validityDays === 0
-                                    ? "Lifetime Access"
-                                    : course.validityDays >= 365
-                                      ? `${Math.round(course.validityDays / 365)} Years Access`
-                                      : `${course.validityDays} Days Access`)
-                                : vInfo.text);
+                              ? (course.validityDays === 0
+                                ? "Lifetime Access"
+                                : course.validityDays >= 365
+                                  ? `${Math.round(course.validityDays / 365)} Years Access`
+                                  : `${course.validityDays} Days Access`)
+                              : vInfo.text);
 
                           return (
                             <div className="flex items-center gap-1.5 text-[0.6875rem] font-bold text-stone-400 uppercase tracking-wider mb-1">

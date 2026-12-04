@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { ProfileUpdateModal } from '@/components/profile/ProfileUpdateModal';
 import { AdminGlobalSearch } from '@/components/layout/AdminGlobalSearch';
+import { useAuth } from '@/context/AuthContext';
+import { API_BASE_URL } from '@/config/api';
 
 interface AdminNavProps {
   user: any;
@@ -70,11 +72,37 @@ interface NavItem {
 }
 
 export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
+  const { token } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [rewardBadge, setRewardBadge] = useState<{ unreadCount: number; pendingCount: number }>({
+    unreadCount: 0,
+    pendingCount: 0,
+  });
   const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let isMounted = true;
+    fetch(`${API_BASE_URL}/rewards/admin/redemptions/unread-count`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isMounted && data && typeof data.unreadCount === 'number') {
+          setRewardBadge({
+            unreadCount: data.unreadCount,
+            pendingCount: data.pendingCount || 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [token, pathname]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
@@ -202,6 +230,19 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
               { name: 'Leaderboard', path: '/admin/leaderboard' },
             ]}
           />
+
+          {rewardBadge.unreadCount > 0 && (
+            <Link
+              href="/admin/rewards?tab=claims"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-bold border transition-all shrink-0 bg-[#fff4ed] text-[#9b2c16] border-[#f5c2a3] shadow-2xs"
+              title="View new student reward redemptions"
+            >
+              <ShoppingBag size={14} className="shrink-0" />
+              <span>
+                {rewardBadge.unreadCount} New Redemption{rewardBadge.unreadCount > 1 ? 's' : ''}
+              </span>
+            </Link>
+          )}
 
           <Link
             href="/admin/notifications"
@@ -422,7 +463,12 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
                         className={`shrink-0 ${isActive ? 'text-[#9b2c16]' : 'text-stone-400 group-hover:text-stone-600'
                           }`}
                       />
-                      <span className="truncate">{item.name}</span>
+                      <span className="truncate flex-1">{item.name}</span>
+                      {item.path === '/admin/rewards' && rewardBadge.unreadCount > 0 && (
+                        <span className="ml-auto text-[10px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0 bg-[#c4431d] text-white">
+                          {rewardBadge.unreadCount}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
@@ -482,7 +528,12 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
                         className={`shrink-0 ${isActive ? 'text-[#9b2c16]' : 'text-stone-400 group-hover:text-stone-600'
                           }`}
                       />
-                      <span className="truncate">{item.name}</span>
+                      <span className="truncate flex-1">{item.name}</span>
+                      {item.path === '/admin/rewards' && rewardBadge.unreadCount > 0 && (
+                        <span className="ml-auto text-[10px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0 bg-[#c4431d] text-white">
+                          {rewardBadge.unreadCount}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
