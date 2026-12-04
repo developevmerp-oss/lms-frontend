@@ -390,11 +390,23 @@ export default function AdminStudents() {
     // Otherwise fetch full detail (list only has lean fields now)
     try {
       const res = await fetch(`${API}/admin/students/${s.id}`, { headers });
-      const full = await res.json();
+      const full = await res.json().catch(() => null);
+      if (!res.ok || !full || !full.id) {
+        // Fallback safely to the lean student object instead of crashing React render on an API error payload
+        setSelectedStudent(s);
+        setEditProfile({ name: s.name, points: s.points, xpPoints: s.xpPoints, streak: s.streak, membershipLevel: s.membershipLevel || 'GENERAL', city: s.city || '' });
+        setSkillsForm(s.skills || { resinBasics: 0, mixing: 0, colourTheory: 0, finishing: 0, creativity: 0, professionalQuality: 0 });
+        return;
+      }
       setSelectedStudent(full);
       setEditProfile({ name: full.name, points: full.points, xpPoints: full.xpPoints, streak: full.streak, membershipLevel: full.membershipLevel || 'GENERAL', city: full.city || '' });
       setSkillsForm(full.skills || { resinBasics: 0, mixing: 0, colourTheory: 0, finishing: 0, creativity: 0, professionalQuality: 0 });
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+      setSelectedStudent(s);
+      setEditProfile({ name: s.name, points: s.points, xpPoints: s.xpPoints, streak: s.streak, membershipLevel: s.membershipLevel || 'GENERAL', city: s.city || '' });
+      setSkillsForm(s.skills || { resinBasics: 0, mixing: 0, colourTheory: 0, finishing: 0, creativity: 0, professionalQuality: 0 });
+    }
   };
 
   const showSuccess = (msg: string) => {
@@ -1098,7 +1110,7 @@ export default function AdminStudents() {
                           );
                         })()}
                         <span className="text-[0.6875rem] text-stone-500 font-mono bg-stone-100 px-2 py-0.5 rounded-md border border-stone-200/80 shrink-0">
-                          ID: {selectedStudent.id.slice(0, 8)}...
+                          ID: {selectedStudent?.id ? selectedStudent.id.slice(0, 8) : 'N/A'}...
                         </span>
                       </div>
 
