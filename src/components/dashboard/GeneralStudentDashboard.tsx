@@ -61,7 +61,7 @@ export const GeneralStudentDashboard = ({
         });
         setStandaloneCourses(filtered);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_BASE_URL}/leaderboard`, { headers })
       .then((r) => r.json())
@@ -70,7 +70,7 @@ export const GeneralStudentDashboard = ({
           setLeaderboard(data.slice(0, 5));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_BASE_URL}/webinar/events`, { headers })
       .then((r) => r.json())
@@ -91,21 +91,21 @@ export const GeneralStudentDashboard = ({
           );
         if (next.length > 0) setUpcomingWebinar(next[0]);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [token]);
 
   const activeOffer = Array.isArray(campaignOffers)
     ? campaignOffers.find(
-        (o: any) =>
-          o.isActive !== false &&
-          (!o.endDate || new Date(o.endDate).getTime() >= Date.now())
-      )
+      (o: any) =>
+        o.isActive !== false &&
+        (!o.endDate || new Date(o.endDate).getTime() >= Date.now())
+    )
     : null;
 
   const publishedLiveTiers = Array.isArray(liveTiers)
     ? [...liveTiers]
-        .filter((t: any) => t.isPublished !== false)
-        .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
+      .filter((t: any) => t.isPublished !== false)
+      .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
     : [];
 
   const membershipCards = (publishedLiveTiers.length > 0 ? publishedLiveTiers : DEFAULT_MEMBERSHIP_CARDS).map((item: any) => {
@@ -140,18 +140,10 @@ export const GeneralStudentDashboard = ({
         </p>
       </div>
 
-      {/* Auto-Changing Highlights Slider (Offer, Upcoming Webinar, Upcoming Live Class) */}
-      <DashboardHighlightsSlider
-        token={token}
-        campaignOffers={campaignOffers}
-        liveTiers={liveTiers}
-        studentLevelCode="GENERAL"
-      />
-
-      {/* Row 1: Membership + Total XP + Special Offers */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* Row 1: Membership + Total XP + Highlights Slider / Special Offers */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
         {/* Current Membership */}
-        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between">
+        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between min-h-[230px] sm:min-h-[250px]">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#fff5ee] border border-[#f5ded0] flex items-center justify-center text-[#c4431d] shrink-0">
               <Layers size={18} />
@@ -178,7 +170,7 @@ export const GeneralStudentDashboard = ({
         </div>
 
         {/* Total XP */}
-        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between">
+        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between min-h-[230px] sm:min-h-[250px]">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#fff5ee] border border-[#f5ded0] flex items-center justify-center text-[#c4431d] shrink-0">
               <Star size={18} />
@@ -202,35 +194,46 @@ export const GeneralStudentDashboard = ({
           </div>
         </div>
 
-        {/* Special Offers */}
-        <div className="md:col-span-2 bg-gradient-to-br from-[#fff5ee] via-white to-[#fff9f5] border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#fde5d6] border border-[#f5ded0] flex items-center justify-center text-[#942008] shrink-0">
-              <Gift size={18} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#942008] uppercase tracking-wide">
-                Special Offers
-              </p>
-              <h3 className="text-base sm:text-lg font-bold text-stone-900 mt-0.5 leading-snug">
-                {activeOffer?.title || "Unlock your creativity."}
-              </h3>
-              <p className="text-xs text-stone-600 mt-1 line-clamp-2">
-                {activeOffer?.description ||
-                  "Explore exclusive course and membership offers."}
-              </p>
-            </div>
-          </div>
+        {/* Right Side of XP: Highlights Slider (Offer, Webinar, Live Class) with Special Offers fallback */}
+        <div className="md:col-span-2">
+          <DashboardHighlightsSlider
+            token={token}
+            campaignOffers={campaignOffers}
+            liveTiers={liveTiers}
+            studentLevelCode="GENERAL"
+            variant="card"
+            fallback={
+              <div className="h-full min-h-[230px] sm:min-h-[250px] bg-gradient-to-br from-[#fff5ee] via-white to-[#fff9f5] border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#fde5d6] border border-[#f5ded0] flex items-center justify-center text-[#942008] shrink-0">
+                    <Gift size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#942008] uppercase tracking-wide">
+                      Special Offers
+                    </p>
+                    <h3 className="text-base sm:text-lg font-bold text-stone-900 mt-0.5 leading-snug">
+                      {activeOffer?.title || "Unlock your creativity."}
+                    </h3>
+                    <p className="text-xs text-stone-600 mt-1 line-clamp-2">
+                      {activeOffer?.description ||
+                        "Explore exclusive course and membership offers."}
+                    </p>
+                  </div>
+                </div>
 
-          <div className="mt-4">
-            <Link
-              href="/student/courses"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white text-xs font-bold shadow-sm transition-all"
-            >
-              <span>View Offers</span>
-              <ArrowRight size={13} />
-            </Link>
-          </div>
+                <div className="mt-4">
+                  <Link
+                    href="/student/courses"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white text-xs font-bold shadow-sm transition-all"
+                  >
+                    <span>View Offers</span>
+                    <ArrowRight size={13} />
+                  </Link>
+                </div>
+              </div>
+            }
+          />
         </div>
       </div>
 
@@ -573,19 +576,18 @@ export const GeneralStudentDashboard = ({
           </div>
         ) : (
           <div
-            className={`grid gap-3 ${
-              winsWithImages.length === 1
-                ? "grid-cols-1 max-w-xs"
-                : winsWithImages.length === 2
+            className={`grid gap-3 ${winsWithImages.length === 1
+              ? "grid-cols-1 max-w-xs"
+              : winsWithImages.length === 2
                 ? "grid-cols-2"
                 : winsWithImages.length === 3
-                ? "grid-cols-2 sm:grid-cols-3"
-                : winsWithImages.length === 4
-                ? "grid-cols-2 sm:grid-cols-4"
-                : winsWithImages.length === 5
-                ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
-                : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
-            }`}
+                  ? "grid-cols-2 sm:grid-cols-3"
+                  : winsWithImages.length === 4
+                    ? "grid-cols-2 sm:grid-cols-4"
+                    : winsWithImages.length === 5
+                      ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+                      : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+              }`}
           >
             {winsWithImages.map((win: any, idx: number) => (
               <Link
