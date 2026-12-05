@@ -11,6 +11,8 @@ interface DashboardHighlightsSliderProps {
   campaignOffers?: any[];
   liveTiers?: any[];
   studentLevelCode?: string;
+  variant?: "banner" | "card";
+  fallback?: React.ReactNode;
 }
 
 interface SliderSlide {
@@ -40,6 +42,8 @@ export const DashboardHighlightsSlider = ({
   campaignOffers = [],
   liveTiers = [],
   studentLevelCode = "GENERAL",
+  variant = "banner",
+  fallback = null,
 }: DashboardHighlightsSliderProps) => {
   const [upcomingWebinar, setUpcomingWebinar] = useState<any | null>(null);
   const [upcomingClass, setUpcomingClass] = useState<any | null>(null);
@@ -230,7 +234,126 @@ export const DashboardHighlightsSlider = ({
     }
   }, [slides.length, activeIndex]);
 
-  if (slides.length === 0) return null;
+  if (slides.length === 0) return <>{fallback}</>;
+
+  if (variant === "card") {
+    return (
+      <div
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        className="relative overflow-hidden rounded-2xl border border-[#ecdccb] shadow-[0_4px_16px_-4px_rgba(45,30,15,0.08)] min-h-[230px] sm:min-h-[250px] h-full flex flex-col"
+      >
+        <div className="grid flex-1 h-full">
+          {slides.map((slide, idx) => {
+            const isCurrent = idx === activeIndex;
+
+            return (
+              <div
+                key={slide.id}
+                aria-hidden={!isCurrent}
+                className={`col-start-1 row-start-1 relative flex flex-col justify-between p-5 transition-opacity duration-500 ${
+                  isCurrent
+                    ? "opacity-100 z-10 pointer-events-auto"
+                    : "opacity-0 z-0 pointer-events-none"
+                }`}
+              >
+                {/* Full-bleed Background Image or Warm Gradient */}
+                {slide.image ? (
+                  <>
+                    <img
+                      src={slide.image}
+                      alt={slide.title}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-stone-950/90 via-stone-900/75 to-stone-900/35" />
+                  </>
+                ) : (
+                  <div className="absolute inset-0 bg-gradient-to-br from-[#3b1206] via-[#6e210b] to-[#942008]" />
+                )}
+
+                {/* Content Overlay */}
+                <div className="relative z-10 flex flex-col justify-between h-full gap-3">
+                  <div className="min-w-0 max-w-xl">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-200/95">
+                      {slide.eyebrow}
+                    </span>
+
+                    <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                      <span className="text-2xl sm:text-3xl font-black text-white leading-none tracking-tight">
+                        {slide.headline}
+                      </span>
+                      {slide.subHeadline && (
+                        <span className="text-sm sm:text-base font-extrabold text-amber-300 uppercase tracking-wide">
+                          {slide.subHeadline}
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-sm sm:text-base font-bold text-white mt-2 leading-snug line-clamp-1">
+                      {slide.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-stone-200/90 mt-1 line-clamp-2 leading-relaxed">
+                      {slide.description}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Link
+                        href={slide.ctaHref}
+                        tabIndex={isCurrent ? 0 : -1}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white text-xs font-bold shadow-sm transition-all"
+                      >
+                        <span>{slide.ctaLabel}</span>
+                        <ArrowUpRight size={14} />
+                      </Link>
+
+                      {(slide.priceText || slide.originalPriceText) && (
+                        <div className="flex items-baseline gap-1.5">
+                          {slide.priceText && (
+                            <span className="text-sm font-bold text-white">
+                              {slide.priceText}
+                            </span>
+                          )}
+                          {slide.originalPriceText && (
+                            <span className="text-xs text-stone-300 line-through">
+                              {slide.originalPriceText}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <span className="text-xs text-stone-200/90 font-medium">
+                        {slide.metaText}
+                      </span>
+                    </div>
+
+                    {slides.length > 1 && (
+                      <div className="flex items-center gap-1.5">
+                        {slides.map((s, dotIdx) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setActiveIndex(dotIdx)}
+                            aria-label={`Go to slide ${dotIdx + 1}`}
+                            className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                              dotIdx === activeIndex
+                                ? "w-5 bg-white"
+                                : "w-1.5 bg-white/45 hover:bg-white/75"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

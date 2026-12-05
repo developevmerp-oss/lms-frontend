@@ -37,6 +37,11 @@ import {
   ExternalLink,
   ChevronDown,
   Info,
+  Video,
+  Target,
+  CreditCard,
+  Snowflake,
+  MapPin,
 } from "lucide-react";
 import { API_BASE_URL } from "@/config/api";
 
@@ -142,6 +147,8 @@ export default function AdminCrmPage() {
   }, [user, token, router, logout]);
 
   const [activeTab, setActiveTab] = useState<"kanban" | "table" | "followups" | "analytics" | "whatsapp_inbox">("kanban");
+  const [expandedKanbanStage, setExpandedKanbanStage] = useState<string | null>(null);
+  const [combinedSubTab, setCombinedSubTab] = useState<"not_interested" | "lost">("not_interested");
   const [stats, setStats] = useState<any>(null);
   const [leads, setLeads] = useState<any[]>([]);
   const [totalLeads, setTotalLeads] = useState(0);
@@ -791,11 +798,10 @@ export default function AdminCrmPage() {
           <div className="bg-white border border-[#ecdccb] rounded-2xl p-1 flex items-center gap-1 shadow-xs self-start">
             <button
               onClick={() => setActiveTab("kanban")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === "kanban"
-                  ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "kanban"
+                ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               <Kanban size={13} />
               <span>Pipeline (Kanban)</span>
@@ -803,11 +809,10 @@ export default function AdminCrmPage() {
 
             <button
               onClick={() => setActiveTab("table")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === "table"
-                  ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "table"
+                ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               <TableIcon size={13} />
               <span>Table Directory</span>
@@ -815,11 +820,10 @@ export default function AdminCrmPage() {
 
             <button
               onClick={() => setActiveTab("followups")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer relative ${
-                activeTab === "followups"
-                  ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer relative ${activeTab === "followups"
+                ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               <CheckSquare size={13} />
               <span>Follow-ups</span>
@@ -830,11 +834,10 @@ export default function AdminCrmPage() {
 
             <button
               onClick={() => setActiveTab("analytics")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === "analytics"
-                  ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "analytics"
+                ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               <BarChart3 size={13} />
               <span>Source Analytics</span>
@@ -846,11 +849,10 @@ export default function AdminCrmPage() {
                 fetchWaConversations();
                 fetchWhatsAppTemplates();
               }}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === "whatsapp_inbox"
-                  ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "whatsapp_inbox"
+                ? "bg-gradient-to-r from-[#942008] to-[#c4431d] text-white shadow-xs"
+                : "text-stone-600 hover:text-stone-900"
+                }`}
             >
               <MessageSquare size={13} />
               <span>WhatsApp Inbox ({waConversations.length})</span>
@@ -909,11 +911,10 @@ export default function AdminCrmPage() {
 
             <button
               onClick={() => setHasConflictFilter(!hasConflictFilter)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1 ${
-                hasConflictFilter
-                  ? "bg-amber-100 border-amber-300 text-amber-900"
-                  : "bg-white border-[#ecdccb] text-stone-600 hover:bg-stone-50"
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1 ${hasConflictFilter
+                ? "bg-amber-100 border-amber-300 text-amber-900"
+                : "bg-white border-[#ecdccb] text-stone-600 hover:bg-stone-50"
+                }`}
               title="Show leads with email/phone conflict requiring admin review"
             >
               <AlertTriangle size={12} className={hasConflictFilter ? "text-amber-700" : "text-stone-400"} />
@@ -923,118 +924,434 @@ export default function AdminCrmPage() {
         </div>
 
         {/* ── TAB 1: KANBAN PIPELINE VIEW ────────────────────────────────────── */}
-        {activeTab === "kanban" && (
-          <div className="flex-1 overflow-x-auto pb-4">
-            <div className="flex gap-4 items-start min-w-[1700px]">
-              {STAGES.map((stage) => {
-                const stageLeads = leads.filter((l) => l.status === stage.key);
+        {activeTab === "kanban" && (() => {
+          const KANBAN_STAGE_GROUPS = [
+            { id: "new", keys: ["new"], column: 1, flexClass: "lg:flex-[60]", previewLimit: 4 },
+            { id: "demo_attended", keys: ["demo_attended"], column: 1, flexClass: "lg:flex-[40]", previewLimit: 3 },
+            { id: "interested", keys: ["interested"], column: 2, flexClass: "lg:flex-[30]", previewLimit: 1 },
+            { id: "followup_required", keys: ["followup_required"], column: 2, flexClass: "lg:flex-[40]", previewLimit: 2 },
+            { id: "contacted", keys: ["contacted"], column: 2, flexClass: "lg:flex-[30]", previewLimit: 1 },
+            { id: "payment_pending", keys: ["payment_pending"], column: 3, flexClass: "lg:flex-[60]", previewLimit: 4 },
+            { id: "converted", keys: ["converted"], column: 3, flexClass: "lg:flex-[20]", previewLimit: 1 },
+            { id: "not_interested_lost", keys: ["not_interested", "lost"], column: 3, flexClass: "lg:flex-[20]", previewLimit: 1 },
+          ];
 
-                return (
-                  <div
-                    key={stage.key}
-                    className="w-[280px] bg-stone-100/70 border border-[#ecdccb] rounded-3xl p-3 shrink-0 flex flex-col max-h-[750px]"
-                  >
-                    {/* Stage Header */}
-                    <div className="flex items-center justify-between px-2 py-1.5 mb-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded-lg text-xs font-bold border ${stage.color}`}>
-                          {stage.label}
-                        </span>
-                      </div>
-                      <span className="text-xs font-extrabold text-stone-400">
-                        {stageLeads.length}
-                      </span>
+          const STAGE_UI: Record<
+            string,
+            {
+              headerBg: string;
+              headerText: string;
+              avatarBg: string;
+              avatarText: string;
+              Icon: React.ComponentType<{ size?: number; className?: string }>;
+            }
+          > = {
+            new: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Users,
+            },
+            demo_attended: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Video,
+            },
+            interested: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Target,
+            },
+            followup_required: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Calendar,
+            },
+            contacted: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Phone,
+            },
+            payment_pending: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: CreditCard,
+            },
+            converted: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: CheckCircle2,
+            },
+            not_interested: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Users,
+            },
+            lost: {
+              headerBg: "bg-[#fff4ed] border-[#ecdccb]",
+              headerText: "text-[#942008]",
+              avatarBg: "bg-[#c4431d]/12",
+              avatarText: "text-[#942008]",
+              Icon: Users,
+            },
+          };
+
+          const getMatchedStages = (keys: string[]) =>
+            keys
+              .map((key) => STAGES.find((s) => s.key === key))
+              .filter((s): s is (typeof STAGES)[number] => Boolean(s));
+
+          const renderLeadCard = (
+            lead: any,
+            matchedStages: (typeof STAGES)[number][],
+            isCombined: boolean,
+            compact = false
+          ) => {
+            const isOverdue =
+              lead.nextFollowUpDate && new Date(lead.nextFollowUpDate).getTime() < Date.now();
+            const leadStage = isCombined
+              ? matchedStages.find((s) => s.key === lead.status)
+              : null;
+            const ui = STAGE_UI[lead.status] || STAGE_UI.new;
+            const initial = (lead.fullName?.trim()?.[0] || "?").toUpperCase();
+
+            return (
+              <div
+                key={lead.id}
+                onClick={() => openLeadDrawer(lead.id)}
+                className={`bg-white border border-stone-200/80 hover:border-[#c4431d]/50 rounded-2xl shadow-[0_1px_4px_rgba(0,0,0,0.03)] hover:shadow-md transition-all cursor-pointer group shrink-0 ${compact ? "px-2.5 py-2" : "p-3.5"
+                  }`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  {/* Left: Initial Avatar + Lead Info */}
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${ui.avatarBg} ${ui.avatarText}`}
+                    >
+                      {initial}
                     </div>
 
-                    {/* Stage Leads Cards */}
-                    <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 custom-scrollbar">
-                      {stageLeads.map((lead) => {
-                        const isOverdue =
-                          lead.nextFollowUpDate && new Date(lead.nextFollowUpDate).getTime() < Date.now();
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-xs font-bold text-stone-900 group-hover:text-[#942008] transition-colors truncate">
+                          {lead.fullName}
+                        </h4>
+                        {leadStage && (
+                          <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${leadStage.color}`}>
+                            {leadStage.label}
+                          </span>
+                        )}
+                      </div>
 
-                        return (
-                          <div
-                            key={lead.id}
-                            onClick={() => openLeadDrawer(lead.id)}
-                            className="bg-white border border-[#e8ded5] hover:border-[#c4431d]/60 rounded-2xl p-3.5 shadow-2xs hover:shadow-md transition-all cursor-pointer group"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <h4 className="text-xs font-bold text-stone-900 group-hover:text-[#942008] transition-colors line-clamp-1">
-                                {lead.fullName}
-                              </h4>
-                              {lead.priority === "hot" && (
-                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
-                                  HOT
-                                </span>
-                              )}
-                              {lead.priority === "warm" && (
-                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
-                                  WARM
-                                </span>
-                              )}
-                              {lead.priority === "cold" && (
-                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-stone-100 text-stone-600">
-                                  COLD
-                                </span>
-                              )}
-                            </div>
+                      <p className="text-[11px] text-stone-500 mt-0.5 flex items-center gap-1">
+                        <Phone size={10} className="text-stone-400 shrink-0" />
+                        <span className="truncate">{lead.phone || "No phone"}</span>
+                      </p>
 
-                            <p className="text-[11px] text-stone-500 mt-1 flex items-center gap-1">
-                              <Phone size={10} className="text-stone-400" />
-                              <span className="truncate">{lead.phone || "No phone"}</span>
-                            </p>
+                      {lead.city && (
+                        <p className="text-[10px] text-stone-500 mt-0.5 flex items-center gap-1 truncate">
+                          <MapPin size={10} className="text-rose-500 shrink-0" />
+                          <span className="truncate">
+                            {lead.city} • <span className="uppercase">{lead.source.replace(/_/g, " ")}</span>
+                          </span>
+                        </p>
+                      )}
 
-                            {lead.city && (
-                              <p className="text-[10px] text-stone-400 mt-0.5">
-                                📍 {lead.city} • <span className="uppercase">{lead.source.replace(/_/g, " ")}</span>
-                              </p>
-                            )}
+                      {lead.hasConflict && (
+                        <div className="mt-1 px-1.5 py-0.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-md text-[10px] inline-flex items-center gap-1 font-semibold">
+                          <AlertTriangle size={10} className="text-amber-700 shrink-0" />
+                          <span>Conflict Flagged</span>
+                        </div>
+                      )}
 
-                            {lead.hasConflict && (
-                              <div className="mt-2 p-1.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-lg text-[10px] flex items-center gap-1 font-semibold">
-                                <AlertTriangle size={11} className="text-amber-700 shrink-0" />
-                                <span>Conflict Flagged</span>
-                              </div>
-                            )}
-
-                            {lead.nextFollowUpDate && (
-                              <div className={`mt-2 text-[10px] font-bold flex items-center gap-1 ${isOverdue ? "text-red-700" : "text-amber-800"}`}>
-                                <Clock size={10} />
-                                <span>Follow-up: {new Date(lead.nextFollowUpDate).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}</span>
-                              </div>
-                            )}
-
-                            {/* Stage Mover Selector */}
-                            <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px]" onClick={(e) => e.stopPropagation()}>
-                              <span className="text-[10px] text-stone-400 font-semibold">Move:</span>
-                              <select
-                                value={lead.status}
-                                onChange={(e) => handleUpdateStage(lead.id, e.target.value)}
-                                className="bg-[#fbf8f4] border border-stone-200 text-[10px] font-bold text-stone-700 rounded-lg px-2 py-0.5 cursor-pointer focus:outline-hidden"
-                              >
-                                {STAGES.map((s) => (
-                                  <option key={s.key} value={s.key}>
-                                    {s.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {stageLeads.length === 0 && (
-                        <div className="py-8 text-center text-[11px] text-stone-400 font-medium">
-                          No leads in this stage
+                      {lead.nextFollowUpDate && (
+                        <div className={`mt-1 text-[10px] font-bold flex items-center gap-1 ${isOverdue ? "text-red-700" : "text-amber-800"}`}>
+                          <Clock size={10} />
+                          <span>Follow-up: {new Date(lead.nextFollowUpDate).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}</span>
                         </div>
                       )}
                     </div>
                   </div>
-                );
-              })}
+
+                  {/* Right: Priority Icon Badge + Stage Pill Selector */}
+                  <div
+                    className="flex flex-col items-end justify-between gap-2 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {lead.priority === "hot" && (
+                      <span
+                        title="HOT"
+                        className="w-7 h-7 rounded-full bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center"
+                      >
+                        <Flame size={13} />
+                      </span>
+                    )}
+                    {lead.priority === "warm" && (
+                      <span
+                        title="WARM"
+                        className="w-7 h-7 rounded-full bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center"
+                      >
+                        <Flame size={13} />
+                      </span>
+                    )}
+                    {lead.priority === "cold" && (
+                      <span
+                        title="COLD"
+                        className="w-7 h-7 rounded-full bg-[#fbf8f4] border border-[#ecdccb] text-stone-600 flex items-center justify-center"
+                      >
+                        <Snowflake size={13} />
+                      </span>
+                    )}
+
+                    <div className="relative inline-flex items-center">
+                      <span className="inline-flex items-center gap-1 bg-[#fbf8f4] hover:bg-[#fff4ed] border border-[#ecdccb] text-[10px] font-bold text-stone-800 rounded-full px-2.5 py-0.5 whitespace-nowrap shadow-2xs transition-colors pointer-events-none">
+                        <span>{STAGES.find((s) => s.key === lead.status)?.label || lead.status}</span>
+                        <ChevronDown size={11} className="text-[#942008] shrink-0" />
+                      </span>
+                      <select
+                        value={lead.status}
+                        onChange={(e) => handleUpdateStage(lead.id, e.target.value)}
+                        aria-label="Move lead stage"
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      >
+                        {STAGES.map((s) => (
+                          <option key={s.key} value={s.key}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          };
+
+          const renderKanbanStageBox = (group: (typeof KANBAN_STAGE_GROUPS)[number]) => {
+            const matchedStages = getMatchedStages(group.keys);
+            const isCombined = matchedStages.length > 1;
+            const stageLeads = isCombined
+              ? leads.filter((l) => l.status === combinedSubTab)
+              : leads.filter((l) => group.keys.includes(l.status));
+            const visibleLeads = stageLeads.slice(0, group.previewLimit);
+            const hasMore = stageLeads.length > group.previewLimit;
+            const primaryUi = STAGE_UI[group.keys[0]] || STAGE_UI.new;
+            const HeaderIcon = primaryUi.Icon;
+
+            return (
+              <div
+                key={group.id}
+                className={`bg-white/95 border border-[#ecdccb]/90 rounded-2xl shadow-[0_2px_12px_-4px_rgba(90,55,20,0.06)] flex flex-col overflow-hidden lg:min-h-0 ${group.flexClass}`}
+              >
+                {/* Stage Header Bar */}
+                <div
+                  className={`flex items-center justify-between px-3.5 py-2 border-b shrink-0 gap-2 ${primaryUi.headerBg}`}
+                >
+                  {isCombined ? (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {matchedStages.map((stage) => {
+                        const isSubActive = combinedSubTab === stage.key;
+                        return (
+                          <button
+                            key={stage.key}
+                            type="button"
+                            onClick={() => setCombinedSubTab(stage.key as "not_interested" | "lost")}
+                            className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${isSubActive
+                              ? "bg-white border-[#c4431d] text-[#942008] shadow-2xs"
+                              : "bg-white/50 border-transparent text-stone-600 hover:text-stone-900 hover:bg-white/80"
+                              }`}
+                          >
+                            {stage.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className={`flex items-center gap-1.5 text-xs font-extrabold ${primaryUi.headerText}`}>
+                      <HeaderIcon size={14} className="shrink-0" />
+                      <span>{matchedStages[0]?.label}</span>
+                    </div>
+                  )}
+                  <span className="px-2 py-0.5 rounded-full bg-white/95 border border-[#ecdccb] text-[11px] font-extrabold text-[#942008] shrink-0">
+                    {stageLeads.length}
+                  </span>
+                </div>
+
+                {/* Stage Body (no scrollbar; capped with See more) */}
+                <div className="flex-1 px-2.5 py-2 flex flex-col min-h-0 overflow-hidden">
+                  {stageLeads.length > 0 ? (
+                    <>
+                      <div className="overflow-hidden space-y-2 min-h-0 flex flex-col shrink-0">
+                        {visibleLeads.map((lead) => renderLeadCard(lead, matchedStages, false, true))}
+                      </div>
+
+                      {/* Bottom-left See more button vertically centered between last card and box bottom */}
+                      {hasMore && (
+                        <div className="flex-1 flex items-center justify-start pt-1 min-h-0">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedKanbanStage(isCombined ? combinedSubTab : group.id)}
+                            className="text-xs font-bold leading-none text-[#942008] hover:text-[#c4431d] hover:underline cursor-pointer px-1 inline-flex items-center gap-0.5 transition-colors"
+                          >
+                            <span>See more ({stageLeads.length - group.previewLimit} more)</span>
+                            <ChevronRight size={13} />
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex-1 flex flex-col items-center justify-center py-4 text-stone-400 gap-1">
+                      <Users size={22} className="text-stone-300" />
+                      <span className="text-xs font-medium">No leads in this stage</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          };
+
+          if (expandedKanbanStage) {
+            const EXPANDED_STAGE_KEYS = [
+              "new",
+              "demo_attended",
+              "interested",
+              "followup_required",
+              "contacted",
+              "payment_pending",
+              "converted",
+              "not_interested",
+              "lost",
+            ];
+            const activeStageKey = EXPANDED_STAGE_KEYS.includes(expandedKanbanStage)
+              ? expandedKanbanStage
+              : "new";
+            const activeStage = STAGES.find((s) => s.key === activeStageKey) || STAGES[0];
+            const activeLeads = leads.filter((l) => l.status === activeStage.key);
+            const activePrimaryUi = STAGE_UI[activeStage.key] || STAGE_UI.new;
+            const ActiveHeaderIcon = activePrimaryUi.Icon;
+
+            return (
+              <div className="flex-1 pb-4">
+                <div className="grid grid-cols-1 lg:grid-cols-[30fr_70fr] gap-4 items-start">
+                  {/* Left 30%: All individual stage options */}
+                  <div className="bg-white/95 border border-[#ecdccb]/90 rounded-2xl shadow-[0_2px_12px_-4px_rgba(90,55,20,0.06)] overflow-hidden flex flex-col">
+                    <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#fbf8f4] border-b border-[#ecdccb]/80">
+                      <span className="text-xs font-extrabold text-stone-700 uppercase tracking-wider">
+                        Pipeline Stages
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedKanbanStage(null)}
+                        className="text-xs font-bold text-[#942008] hover:text-[#c4431d] hover:underline cursor-pointer"
+                      >
+                        ← Back to Board
+                      </button>
+                    </div>
+
+                    <div className="p-2.5 space-y-2">
+                      {EXPANDED_STAGE_KEYS.map((stageKey) => {
+                        const stage = STAGES.find((s) => s.key === stageKey);
+                        if (!stage) return null;
+                        const count = leads.filter((l) => l.status === stage.key).length;
+                        const isSelected = stage.key === activeStage.key;
+                        const stageUi = STAGE_UI[stage.key] || STAGE_UI.new;
+                        const StageIcon = stageUi.Icon;
+
+                        return (
+                          <button
+                            key={stage.key}
+                            type="button"
+                            onClick={() => setExpandedKanbanStage(stage.key)}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer bg-white ${isSelected
+                              ? "border-[#c4431d] ring-2 ring-[#c4431d]/25 shadow-xs"
+                              : "border-[#ecdccb] hover:border-[#c4431d]/50"
+                              }`}
+                          >
+                            <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
+                              <StageIcon size={14} className="shrink-0 text-stone-700" />
+                              <span>{stage.label}</span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-stone-100 border border-[#ecdccb] text-[11px] font-extrabold text-stone-900 shrink-0">
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Right 70%: Selected stage's leads & details */}
+                  <div className="bg-white/95 border border-[#ecdccb]/90 rounded-2xl shadow-[0_2px_12px_-4px_rgba(90,55,20,0.06)] overflow-hidden min-h-[580px] flex flex-col">
+                    <div
+                      className={`flex items-center justify-between px-4 py-2.5 border-b gap-2 ${activePrimaryUi.headerBg}`}
+                    >
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className={`flex items-center gap-2 text-sm font-extrabold ${activePrimaryUi.headerText}`}>
+                          <ActiveHeaderIcon size={15} className="shrink-0" />
+                          <span>{activeStage.label}</span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-[#ecdccb] text-xs font-extrabold text-[#942008]">
+                          {activeLeads.length}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 flex-1 flex flex-col">
+                      {activeLeads.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {activeLeads.map((lead) =>
+                            renderLeadCard(lead, [activeStage], false)
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex-1 flex flex-col items-center justify-center py-16 text-stone-400 gap-1.5">
+                          <Users size={28} className="text-stone-300" />
+                          <span className="text-xs font-medium">No leads in this stage</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="flex-1 pb-2">
+              <div className="grid grid-cols-1 lg:grid-cols-[40fr_30fr_30fr] gap-3 items-stretch">
+                {/* Column 1 (40%): New (60%) + Demo / Webinar Attended (40%) */}
+                <div className="flex flex-col gap-2.5 lg:h-[calc(100vh-100px)] lg:min-h-[620px] lg:max-h-[780px]">
+                  {KANBAN_STAGE_GROUPS.filter((g) => g.column === 1).map(renderKanbanStageBox)}
+                </div>
+
+                {/* Column 2 (30%): Interested (30%) + Follow-up Required (40%) + Contacted (30%) */}
+                <div className="flex flex-col gap-2.5 lg:h-[calc(100vh-100px)] lg:min-h-[620px] lg:max-h-[780px]">
+                  {KANBAN_STAGE_GROUPS.filter((g) => g.column === 2).map(renderKanbanStageBox)}
+                </div>
+
+                {/* Column 3 (30%): Payment Pending (60%) + Converted (20%) + Not Interested & Lost (20%) */}
+                <div className="flex flex-col gap-2.5 lg:h-[calc(100vh-100px)] lg:min-h-[620px] lg:max-h-[780px]">
+                  {KANBAN_STAGE_GROUPS.filter((g) => g.column === 3).map(renderKanbanStageBox)}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ── TAB 2: TABLE DIRECTORY VIEW ────────────────────────────────────── */}
         {activeTab === "table" && (
@@ -1388,18 +1705,16 @@ export default function AdminCrmPage() {
                           fetchWhatsAppThread(conv.leadId, conv.phoneNumber);
                           fetchWhatsAppTemplates();
                         }}
-                        className={`p-3 rounded-2xl border transition cursor-pointer ${
-                          isSelected
-                            ? "bg-[#fff5ee] border-[#c4431d] shadow-xs"
-                            : "bg-[#faf8f5] border-stone-200 hover:border-[#ecdccb]"
-                        }`}
+                        className={`p-3 rounded-2xl border transition cursor-pointer ${isSelected
+                          ? "bg-[#fff5ee] border-[#c4431d] shadow-xs"
+                          : "bg-[#faf8f5] border-stone-200 hover:border-[#ecdccb]"
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-xs text-stone-900 truncate">{conv.leadName}</span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              conv.windowOpen ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${conv.windowOpen ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                              }`}
                           >
                             {conv.windowOpen ? "24h Open" : "Template"}
                           </span>
@@ -1410,8 +1725,8 @@ export default function AdminCrmPage() {
                             {conv.lastDirection === "INBOUND"
                               ? "Lead: "
                               : conv.lastSenderType === "AI_BOT"
-                              ? "AI: "
-                              : "Sent: "}
+                                ? "AI: "
+                                : "Sent: "}
                           </span>
                           {conv.lastMessage}
                         </p>
@@ -1479,22 +1794,21 @@ export default function AdminCrmPage() {
                         return (
                           <div key={m.id} className={`flex flex-col ${isInbound ? "items-start" : "items-end"}`}>
                             <div
-                              className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs whitespace-pre-wrap break-words ${
-                                isInbound
-                                  ? "bg-white border border-stone-200 text-stone-900 rounded-tl-xs"
-                                  : m.senderType === "AI_BOT"
+                              className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs whitespace-pre-wrap break-words ${isInbound
+                                ? "bg-white border border-stone-200 text-stone-900 rounded-tl-xs"
+                                : m.senderType === "AI_BOT"
                                   ? "bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-tr-xs"
                                   : "bg-[#c4431d] text-white rounded-tr-xs"
-                              }`}
+                                }`}
                             >
                               <div className="text-[10px] font-bold opacity-75 mb-0.5">
                                 {isInbound
                                   ? selectedInboxConv.leadName
                                   : m.senderType === "AI_BOT"
-                                  ? "AI Counselor"
-                                  : m.senderType === "ADMIN"
-                                  ? "Admin"
-                                  : "Automated"}{" "}
+                                    ? "AI Counselor"
+                                    : m.senderType === "ADMIN"
+                                      ? "Admin"
+                                      : "Automated"}{" "}
                                 {!isInbound && m.status ? `• ${m.status}` : ""}
                               </div>
                               <div>{m.body}</div>
@@ -1510,11 +1824,10 @@ export default function AdminCrmPage() {
 
                   {waFeedback && (
                     <div
-                      className={`p-2.5 rounded-xl text-xs font-semibold ${
-                        waFeedback.type === "success"
-                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                          : "bg-rose-50 text-rose-800 border border-rose-200"
-                      }`}
+                      className={`p-2.5 rounded-xl text-xs font-semibold ${waFeedback.type === "success"
+                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        : "bg-rose-50 text-rose-800 border border-rose-200"
+                        }`}
                     >
                       {waFeedback.text}
                     </div>
@@ -1528,18 +1841,16 @@ export default function AdminCrmPage() {
                       <button
                         type="button"
                         onClick={() => setWaReplyMode("text")}
-                        className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${
-                          waReplyMode === "text" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
-                        }`}
+                        className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${waReplyMode === "text" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+                          }`}
                       >
                         Free Text (Within 24h)
                       </button>
                       <button
                         type="button"
                         onClick={() => setWaReplyMode("template")}
-                        className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${
-                          waReplyMode === "template" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
-                        }`}
+                        className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${waReplyMode === "template" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+                          }`}
                       >
                         Meta Template (Anytime)
                       </button>
@@ -1836,23 +2147,22 @@ export default function AdminCrmPage() {
                             return (
                               <div key={m.id} className={`flex flex-col ${isInbound ? "items-start" : "items-end"}`}>
                                 <div
-                                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs whitespace-pre-wrap break-words ${
-                                    isInbound
-                                      ? "bg-stone-100 text-stone-900 rounded-tl-xs"
-                                      : m.senderType === "AI_BOT"
+                                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs whitespace-pre-wrap break-words ${isInbound
+                                    ? "bg-stone-100 text-stone-900 rounded-tl-xs"
+                                    : m.senderType === "AI_BOT"
                                       ? "bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-tr-xs"
                                       : "bg-[#c4431d] text-white rounded-tr-xs"
-                                  }`}
+                                    }`}
                                 >
                                   <div className="text-[10px] font-bold opacity-75 mb-0.5 flex items-center gap-1.5">
                                     <span>
                                       {isInbound
                                         ? leadDetail.fullName || "Lead"
                                         : m.senderType === "AI_BOT"
-                                        ? "AI Counselor"
-                                        : m.senderType === "ADMIN"
-                                        ? "Admin"
-                                        : "Automated"}
+                                          ? "AI Counselor"
+                                          : m.senderType === "ADMIN"
+                                            ? "Admin"
+                                            : "Automated"}
                                     </span>
                                     {!isInbound && m.status && (
                                       <span className="uppercase opacity-75">• {m.status}</span>
@@ -1871,11 +2181,10 @@ export default function AdminCrmPage() {
 
                       {waFeedback && (
                         <div
-                          className={`p-2 rounded-xl text-xs font-semibold ${
-                            waFeedback.type === "success"
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                              : "bg-rose-50 text-rose-800 border border-rose-200"
-                          }`}
+                          className={`p-2 rounded-xl text-xs font-semibold ${waFeedback.type === "success"
+                            ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                            : "bg-rose-50 text-rose-800 border border-rose-200"
+                            }`}
                         >
                           {waFeedback.text}
                         </div>
@@ -1887,18 +2196,16 @@ export default function AdminCrmPage() {
                           <button
                             type="button"
                             onClick={() => setWaReplyMode("template")}
-                            className={`flex-1 py-1 rounded-lg transition cursor-pointer ${
-                              waReplyMode === "template" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
-                            }`}
+                            className={`flex-1 py-1 rounded-lg transition cursor-pointer ${waReplyMode === "template" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+                              }`}
                           >
                             Meta Template (Anytime)
                           </button>
                           <button
                             type="button"
                             onClick={() => setWaReplyMode("text")}
-                            className={`flex-1 py-1 rounded-lg transition cursor-pointer ${
-                              waReplyMode === "text" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
-                            }`}
+                            className={`flex-1 py-1 rounded-lg transition cursor-pointer ${waReplyMode === "text" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+                              }`}
                           >
                             Free Text (Within 24h)
                           </button>
@@ -1993,11 +2300,10 @@ export default function AdminCrmPage() {
                     leadDetail.followUps.map((fu: any) => (
                       <div
                         key={fu.id}
-                        className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-2 ${
-                          fu.status === "completed"
-                            ? "bg-stone-50 border-stone-200 text-stone-500"
-                            : "bg-[#fffdfa] border-amber-200 text-stone-900"
-                        }`}
+                        className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-2 ${fu.status === "completed"
+                          ? "bg-stone-50 border-stone-200 text-stone-500"
+                          : "bg-[#fffdfa] border-amber-200 text-stone-900"
+                          }`}
                       >
                         <div>
                           <p className="font-bold">{fu.title}</p>
