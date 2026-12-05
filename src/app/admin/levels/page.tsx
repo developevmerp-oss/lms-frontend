@@ -746,15 +746,15 @@ export default function AdminLevels() {
                 const primaryOffer = hasCampaignOffer
                   ? selectedOffer
                   : (hasDirectOffer ? {
-                      id: 'tier-direct',
-                      title: tier.offerTitle || 'Special Offer',
-                      discountType: tier.discountType || 'percentage',
-                      discountValue: tier.discountValue || 0,
-                      startDate: tier.offerStartDate,
-                      endDate: tier.offerEndDate,
-                      isActive: true,
-                      levelCode: tier.code,
-                    } : null);
+                    id: 'tier-direct',
+                    title: tier.offerTitle || 'Special Offer',
+                    discountType: tier.discountType || 'percentage',
+                    discountValue: tier.discountValue || 0,
+                    startDate: tier.offerStartDate,
+                    endDate: tier.offerEndDate,
+                    isActive: true,
+                    levelCode: tier.code,
+                  } : null);
 
                 const discType = primaryOffer?.discountType || 'percentage';
                 const discVal = Number(primaryOffer?.discountValue) || 0;
@@ -1002,11 +1002,10 @@ export default function AdminLevels() {
                                     return (
                                       <div
                                         key={off.id}
-                                        className={`flex flex-col gap-1 text-xs px-2.5 py-2 rounded-xl border transition-all ${
-                                          isCurrentSelected
+                                        className={`flex flex-col gap-1 text-xs px-2.5 py-2 rounded-xl border transition-all ${isCurrentSelected
                                             ? 'bg-[#fff5ee] border-[#f5ded0] shadow-2xs'
                                             : 'bg-[#fcfaf7] hover:bg-stone-50 border-[#ecdccb]/80'
-                                        }`}
+                                          }`}
                                       >
                                         <div className="flex items-center justify-between gap-2">
                                           <div
