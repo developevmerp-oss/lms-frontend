@@ -51,6 +51,7 @@ export default function AdminClassesPage() {
   const { token, user, logout } = useAuth();
   const [classes, setClasses] = useState<LiveClass[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"scheduled" | "completed">("scheduled");
   const [searchQuery, setSearchQuery] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -293,7 +294,19 @@ export default function AdminClassesPage() {
     setIsModalOpen(true);
   };
 
+  const getEffectiveClassStatus = (cls: LiveClass): LiveClass["status"] => {
+    const endMs = new Date(cls.scheduledAt).getTime() + (Number(cls.durationMinutes) || 60) * 60 * 1000;
+    if ((cls.status === "upcoming" || cls.status === "live") && !isNaN(endMs) && Date.now() > endMs) {
+      return "completed";
+    }
+    return cls.status;
+  };
+
   const openEditModal = (cls: LiveClass) => {
+    if (getEffectiveClassStatus(cls) === "completed") {
+      showError("Completed live classes cannot be edited");
+      return;
+    }
     setEditingClass(cls);
     const rawTarget = cls.targetLevel || "All";
     if (rawTarget === "All" || rawTarget.toLowerCase() === "all") {
@@ -322,6 +335,11 @@ export default function AdminClassesPage() {
     e.preventDefault();
     if (!formData.title.trim() || !formData.scheduledAt || isSavingClass) {
       if (!formData.title.trim() || !formData.scheduledAt) showError("Class title and date/time are required");
+      return;
+    }
+
+    if (!editingClass && new Date(formData.scheduledAt).getTime() < Date.now() - 60 * 1000) {
+      showError("Please select a current or future date and time");
       return;
     }
 
@@ -430,7 +448,19 @@ export default function AdminClassesPage() {
     }
   };
 
-  const filteredClasses = classes.filter((c) =>
+  const scheduledClasses = classes.filter((c) => {
+    const st = getEffectiveClassStatus(c);
+    return st === "upcoming" || st === "live";
+  });
+
+  const completedClasses = classes.filter((c) => {
+    const st = getEffectiveClassStatus(c);
+    return st === "completed" || st === "cancelled";
+  });
+
+  const tabClasses = activeTab === "scheduled" ? scheduledClasses : completedClasses;
+
+  const filteredClasses = tabClasses.filter((c) =>
     c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (c.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
     c.targetLevel.toLowerCase().includes(searchQuery.toLowerCase())
@@ -486,6 +516,35 @@ export default function AdminClassesPage() {
           </div>
         )}
 
+        {/* Tabs: Scheduled Live Class & Completed */}
+        <div className="flex flex-wrap items-center gap-2.5 mb-5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("scheduled")}
+            className={`px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === "scheduled"
+                ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-md shadow-[#c4431d]/25"
+                : "bg-white text-stone-600 hover:text-stone-900 border border-stone-200"
+            }`}
+          >
+            <Calendar size={16} />
+            <span>Scheduled Live Class ({scheduledClasses.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("completed")}
+            className={`px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === "completed"
+                ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-md shadow-[#c4431d]/25"
+                : "bg-white text-stone-600 hover:text-stone-900 border border-stone-200"
+            }`}
+          >
+            <CheckCircle2 size={16} />
+            <span>Completed ({completedClasses.length})</span>
+          </button>
+        </div>
+
         {/* Search Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8 bg-white/95 border border-[#ecdccb] p-4 rounded-2xl shadow-xs">
           <div className="relative w-full sm:w-80">
@@ -512,28 +571,40 @@ export default function AdminClassesPage() {
         ) : filteredClasses.length === 0 ? (
           <div className="text-center py-16 rounded-3xl border border-dashed border-stone-200 bg-white/60 p-8">
             <Video size={40} className="text-stone-300 mx-auto mb-3" />
-            <h3 className="text-lg font-bold text-stone-900 mb-1">No Live Classes Scheduled</h3>
-            <p className="text-sm text-stone-500 mb-4 font-medium">Schedule online coaching masterclasses for your students.</p>
-            <button
-              onClick={openCreateModal}
-              className="bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs h-10 px-5 rounded-xl shadow-xs cursor-pointer"
-            >
-              + Schedule First Class
-            </button>
+            <h3 className="text-lg font-bold text-stone-900 mb-1">
+              {activeTab === "scheduled" ? "No Scheduled Live Classes" : "No Completed Live Classes"}
+            </h3>
+            <p className="text-sm text-stone-500 mb-4 font-medium">
+              {activeTab === "scheduled"
+                ? "Schedule online coaching masterclasses for your students."
+                : "Completed live classes will appear here automatically once their scheduled time ends."}
+            </p>
+            {activeTab === "scheduled" && (
+              <button
+                onClick={openCreateModal}
+                className="bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs h-10 px-5 rounded-xl shadow-xs cursor-pointer"
+              >
+                + Schedule First Class
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredClasses.map((cls) => {
               const eventDate = new Date(cls.scheduledAt);
-              const isPast = eventDate.getTime() < Date.now();
+              const endMs = eventDate.getTime() + (Number(cls.durationMinutes) || 60) * 60 * 1000;
+              const effectiveStatus =
+                (cls.status === "upcoming" || cls.status === "live") && !isNaN(endMs) && Date.now() > endMs
+                  ? "completed"
+                  : cls.status;
               const isMenuOpen = openActionMenuId === cls.id;
 
               const statusStyles =
-                cls.status === "live"
+                effectiveStatus === "live"
                   ? { pill: "bg-red-50 text-red-700", dot: "bg-red-500 animate-pulse", label: "Live Now" }
-                  : cls.status === "completed"
+                  : effectiveStatus === "completed"
                     ? { pill: "bg-stone-100 text-stone-700", dot: "bg-stone-500", label: "Completed" }
-                    : cls.status === "cancelled"
+                    : effectiveStatus === "cancelled"
                       ? { pill: "bg-rose-50 text-rose-700", dot: "bg-rose-500", label: "Cancelled" }
                       : { pill: "bg-[#e9f8eb] text-[#15803d]", dot: "bg-[#22c55e]", label: "Upcoming" };
 
@@ -674,18 +745,20 @@ export default function AdminClassesPage() {
                             <span>Download Attendance Sheet</span>
                           </button>
 
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenActionMenuId(null);
-                              openEditModal(cls);
-                            }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-semibold text-stone-700 hover:bg-[#fff5ee] hover:text-[#942008] transition-colors cursor-pointer"
-                          >
-                            <Edit2 size={15} className="shrink-0 text-stone-600" />
-                            <span>Edit Class</span>
-                          </button>
+                          {effectiveStatus !== "completed" && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                openEditModal(cls);
+                              }}
+                              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-semibold text-stone-700 hover:bg-[#fff5ee] hover:text-[#942008] transition-colors cursor-pointer"
+                            >
+                              <Edit2 size={15} className="shrink-0 text-stone-600" />
+                              <span>Edit Class</span>
+                            </button>
+                          )}
 
                           <div className="my-1 border-t border-[#f5ded0]/70" />
 
@@ -747,6 +820,7 @@ export default function AdminClassesPage() {
                     <label className="block text-xs font-bold text-stone-700 mb-1.5">Date &amp; Start Time</label>
                     <input
                       type="datetime-local"
+                      min={!editingClass ? formatIsoForLocalInput(new Date()) : undefined}
                       value={formData.scheduledAt}
                       onChange={(e) => setFormData({ ...formData, scheduledAt: e.target.value })}
                       className="w-full bg-[#fcfaf7] border border-stone-300 rounded-xl px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors"
@@ -1075,7 +1149,36 @@ export default function AdminClassesPage() {
                 </div>
               </div>
 
-              {/* Search Bar */}
+              {/* Tabs: Scheduled Live Class & Completed */}
+        <div className="flex flex-wrap items-center gap-2.5 mb-5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("scheduled")}
+            className={`px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === "scheduled"
+                ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-md shadow-[#c4431d]/25"
+                : "bg-white text-stone-600 hover:text-stone-900 border border-stone-200"
+            }`}
+          >
+            <Calendar size={16} />
+            <span>Scheduled Live Class ({scheduledClasses.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("completed")}
+            className={`px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === "completed"
+                ? "bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] text-white shadow-md shadow-[#c4431d]/25"
+                : "bg-white text-stone-600 hover:text-stone-900 border border-stone-200"
+            }`}
+          >
+            <CheckCircle2 size={16} />
+            <span>Completed ({completedClasses.length})</span>
+          </button>
+        </div>
+
+        {/* Search Bar */}
               <div className="mb-4 shrink-0 flex items-center justify-between gap-3">
                 <input
                   type="text"

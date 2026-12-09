@@ -18,6 +18,8 @@ import {
 import { API_BASE_URL, getImageUrl } from "@/config/api";
 import { getComputedTierPricing } from "@/utils/tierPricing";
 import { DashboardHighlightsSlider } from "@/components/dashboard/DashboardHighlightsSlider";
+import { ActivityDaysCard } from "@/components/dashboard/WelcomeHeader";
+import { PortfolioGallery } from "@/components/dashboard/PortfolioGallery";
 
 interface GeneralStudentDashboardProps {
   studentName: string;
@@ -26,6 +28,7 @@ interface GeneralStudentDashboardProps {
   campaignOffers: any[];
   token: string | null;
   onSelectTier: (tierCode: string) => void;
+  onUploadPortfolio?: () => void;
 }
 
 const DEFAULT_MEMBERSHIP_CARDS = [
@@ -42,10 +45,12 @@ export const GeneralStudentDashboard = ({
   campaignOffers,
   token,
   onSelectTier,
+  onUploadPortfolio,
 }: GeneralStudentDashboardProps) => {
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [upcomingWebinar, setUpcomingWebinar] = useState<any | null>(null);
   const [standaloneCourses, setStandaloneCourses] = useState<any[]>([]);
+  const [hasHighlights, setHasHighlights] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -140,10 +145,14 @@ export const GeneralStudentDashboard = ({
         </p>
       </div>
 
-      {/* Row 1: Membership + Total XP + Highlights Slider / Special Offers */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+      {/* Row 1: Membership + Total XP (+ Activity Days Card when no highlights) */}
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 ${
+          hasHighlights ? "" : "xl:grid-cols-4"
+        } gap-4 items-stretch`}
+      >
         {/* Current Membership */}
-        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between min-h-[230px] sm:min-h-[250px]">
+        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between min-h-[12rem]">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#fff5ee] border border-[#f5ded0] flex items-center justify-center text-[#c4431d] shrink-0">
               <Layers size={18} />
@@ -170,7 +179,7 @@ export const GeneralStudentDashboard = ({
         </div>
 
         {/* Total XP */}
-        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between min-h-[230px] sm:min-h-[250px]">
+        <div className="bg-white/95 border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between min-h-[12rem]">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#fff5ee] border border-[#f5ded0] flex items-center justify-center text-[#c4431d] shrink-0">
               <Star size={18} />
@@ -194,47 +203,37 @@ export const GeneralStudentDashboard = ({
           </div>
         </div>
 
-        {/* Right Side of XP: Highlights Slider (Offer, Webinar, Live Class) with Special Offers fallback */}
-        <div className="md:col-span-2">
+        {/* When no offer/webinar/live class: show Days Card right beside XP Points Card */}
+        {!hasHighlights && (
+          <div className="md:col-span-2 min-w-0">
+            <ActivityDaysCard
+              weekStatus={stats?.weekStatus}
+              streak={stats?.streak}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* When offer/webinar/live class exists: show Slider on Left and Days Card on Right */}
+      <div className={hasHighlights ? "grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 items-stretch" : "hidden"}>
+        <div className="lg:col-span-8 min-w-0">
           <DashboardHighlightsSlider
             token={token}
             campaignOffers={campaignOffers}
             liveTiers={liveTiers}
             studentLevelCode="GENERAL"
-            variant="card"
-            fallback={
-              <div className="h-full min-h-[230px] sm:min-h-[250px] bg-gradient-to-br from-[#fff5ee] via-white to-[#fff9f5] border border-[#ecdccb] rounded-2xl p-5 shadow-[0_4px_16px_-4px_rgba(45,30,15,0.06)] flex flex-col justify-between">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#fde5d6] border border-[#f5ded0] flex items-center justify-center text-[#942008] shrink-0">
-                    <Gift size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#942008] uppercase tracking-wide">
-                      Special Offers
-                    </p>
-                    <h3 className="text-base sm:text-lg font-bold text-stone-900 mt-0.5 leading-snug">
-                      {activeOffer?.title || "Unlock your creativity."}
-                    </h3>
-                    <p className="text-xs text-stone-600 mt-1 line-clamp-2">
-                      {activeOffer?.description ||
-                        "Explore exclusive course and membership offers."}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <Link
-                    href="/student/courses"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white text-xs font-bold shadow-sm transition-all"
-                  >
-                    <span>View Offers</span>
-                    <ArrowRight size={13} />
-                  </Link>
-                </div>
-              </div>
-            }
+            variant="banner"
+            onSlidesCountChange={(count) => setHasHighlights(count > 0)}
           />
         </div>
+        {hasHighlights && (
+          <div className="lg:col-span-4 min-w-0">
+            <ActivityDaysCard
+              weekStatus={stats?.weekStatus}
+              streak={stats?.streak}
+            />
+          </div>
+        )}
       </div>
 
       {/* Row 2: Explore Memberships */}
@@ -495,57 +494,11 @@ export const GeneralStudentDashboard = ({
           )}
         </section>
 
-        {/* Upcoming Webinars */}
-        <section className="bg-white/95 border border-[#ecdccb] rounded-3xl p-5 sm:p-6 shadow-[0_10px_30px_-12px_rgba(90,55,20,0.08)]">
-          <div className="flex items-center gap-2.5 mb-4">
-            <div className="w-8 h-8 rounded-xl bg-[#fff5ee] border border-[#f5ded0] flex items-center justify-center text-[#c4431d]">
-              <Calendar size={16} />
-            </div>
-            <h2 className="text-base sm:text-lg font-bold text-stone-900">Upcoming Webinars</h2>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-[#fcfaf7] border border-stone-200/80">
-            <div className="min-w-0">
-              {upcomingWebinar ? (
-                <>
-                  <p className="text-sm font-bold text-stone-900 truncate">
-                    {upcomingWebinar.title}
-                  </p>
-                  <p className="text-xs text-stone-500 mt-1 flex items-center gap-1.5">
-                    <Clock size={12} className="text-[#c4431d]" />
-                    <span>
-                      {new Date(upcomingWebinar.scheduledAt).toLocaleDateString("en-IN", {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                      })}{" "}
-                      ·{" "}
-                      {new Date(upcomingWebinar.scheduledAt).toLocaleTimeString("en-IN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}{" "}
-                      IST
-                    </span>
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-bold text-stone-900">Discover upcoming sessions</p>
-                  <p className="text-xs text-stone-500 mt-0.5">
-                    Learn directly from mentors and get your questions answered.
-                  </p>
-                </>
-              )}
-            </div>
-            <Link
-              href="/student/webinar"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#fff5ee] border border-stone-200 hover:border-[#f5ded0] text-stone-800 hover:text-[#942008] text-xs font-bold transition-colors shrink-0"
-            >
-              <span>View Webinar Schedule</span>
-              <ArrowRight size={13} />
-            </Link>
-          </div>
-        </section>
+        {/* Portfolio Upload Card (same as Enrolled Dashboard) */}
+        <PortfolioGallery
+          portfolios={stats?.portfolios}
+          onUploadPortfolio={onUploadPortfolio}
+        />
       </div>
 
       {/* Row 5: Community Inspiration */}

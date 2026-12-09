@@ -6,7 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { StudentNav, getLevelCode } from "@/components/layout/StudentNav";
 import { GeneralStudentDashboard } from "@/components/dashboard/GeneralStudentDashboard";
 import { DashboardHighlightsSlider } from "@/components/dashboard/DashboardHighlightsSlider";
-import { WelcomeHeader } from "@/components/dashboard/WelcomeHeader";
+import { WelcomeHeader, ActivityDaysCard } from "@/components/dashboard/WelcomeHeader";
 import { LearningProgress } from "@/components/dashboard/LearningProgress";
 import { SkillMastery } from "@/components/dashboard/SkillMastery";
 import { DailyRoutineChecklist } from "@/components/dashboard/DailyRoutineChecklist";
@@ -45,7 +45,7 @@ export default function StudentDashboard() {
     portfolios: [],
     milestones: [],
     salesRecords: [],
-    courses: [],
+    courses: [],/*  */
   });
   const [isLoading, setIsLoading] = useState(true);
 
@@ -143,6 +143,7 @@ export default function StudentDashboard() {
     return [];
   });
   const [campaignOffers, setCampaignOffers] = useState<any[]>([]);
+  const [hasHighlights, setHasHighlights] = useState(false);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/dashboard/levels`, { cache: 'no-store' })
@@ -221,6 +222,7 @@ export default function StudentDashboard() {
               setUpgradeTierCode(tierCode);
               setShowUpgradeModal(true);
             }}
+            onUploadPortfolio={() => setShowUploadPortfolioModal(true)}
           />
         ) : (
           <>
@@ -325,14 +327,28 @@ export default function StudentDashboard() {
               salesRecords={stats.salesRecords}
               notifications={stats.notifications}
               onOpenProfile={() => setIsProfileModalOpen(true)}
+              hideActivityCard={hasHighlights}
             />
 
-            <DashboardHighlightsSlider
-              token={token}
-              campaignOffers={campaignOffers}
-              liveTiers={liveTiers}
-              studentLevelCode={studentLevelCode}
-            />
+            <div className={hasHighlights ? "grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 items-stretch" : "hidden"}>
+              <div className="lg:col-span-8 min-w-0">
+                <DashboardHighlightsSlider
+                  token={token}
+                  campaignOffers={campaignOffers}
+                  liveTiers={liveTiers}
+                  studentLevelCode={studentLevelCode}
+                  onSlidesCountChange={(count) => setHasHighlights(count > 0)}
+                />
+              </div>
+              {hasHighlights && (
+                <div className="lg:col-span-4 min-w-0">
+                  <ActivityDaysCard
+                    weekStatus={stats.weekStatus}
+                    streak={stats.streak}
+                  />
+                </div>
+              )}
+            </div>
 
             {/* Row 2: 2 Cards (6-Point Skill Mastery, Daily Habit Streak) - Learning Progress removed per user request */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5 items-stretch">
