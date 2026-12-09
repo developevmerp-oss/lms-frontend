@@ -32,7 +32,7 @@ export default function StudentAffiliatePage() {
   const referralCode = user?.id ? `RAH-${user.id.slice(0, 6).toUpperCase()}` : 'RAH-VIP';
   const referralUrl = typeof window !== 'undefined' 
     ? `${window.location.origin}/webinar?ref=${referralCode}`
-    : `https://ravishingarthub.com/webinar?ref=${referralCode}`;
+    : `https://www.ravishingarthub.com/webinar?ref=${referralCode}`;
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(referralUrl);

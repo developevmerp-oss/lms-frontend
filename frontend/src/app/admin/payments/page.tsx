@@ -126,7 +126,7 @@ export default function AdminPaymentTransactions() {
     async (targetPage = page) => {
       setIsLoading(true);
       try {
-        const baseOrigin = typeof window !== "undefined" ? window.location.origin : "https://ravishingarthub.com";
+        const baseOrigin = typeof window !== "undefined" ? window.location.origin : "https://www.ravishingarthub.com";
         const url = new URL(`${API_BASE_URL}/payments/history`, baseOrigin);
         if (statusFilter !== "all") url.searchParams.append("status", statusFilter);
         if (searchQuery.trim()) url.searchParams.append("search", searchQuery.trim());

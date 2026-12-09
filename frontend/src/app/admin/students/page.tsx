@@ -84,7 +84,7 @@ export default function AdminStudents() {
   const fetchStudents = useCallback(async (pg = 1, search = searchQuery, level = levelFilter) => {
     setIsLoading(true);
     try {
-      const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://ravishingarthub.com';
+      const baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://www.ravishingarthub.com';
       const url = new URL(`${API}/admin/students`, baseOrigin);
       url.searchParams.set('page', String(pg));
       url.searchParams.set('limit', String(LIMIT));

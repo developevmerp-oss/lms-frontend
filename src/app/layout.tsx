@@ -12,7 +12,7 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-display" });
 const nunito = Nunito_Sans({ subsets: ["latin"], variable: "--font-landing" });
 const caveat = Caveat({ subsets: ["latin"], variable: "--font-script" });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://ravishingarthub.com";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.ravishingarthub.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
