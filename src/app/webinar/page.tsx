@@ -86,7 +86,7 @@ const PHILOSOPHY = {
       tabName: "Mastery",
       title: "Learn the right techniques in the right sequence",
       myth: "Most people believe more tutorials will eventually add up.",
-      body: "You'll see why random tutorials create confusion, and how structured learning accelerates progress — technique sequencing, premium skill development, a portfolio-building mindset and moving beyond random projects.",
+      body: "You'll see why random tutorials create confusion, and how structured resin art learning accelerates progress — technique sequencing, premium skill development, a portfolio-building mindset and moving beyond random projects.",
       image: "/images/secrets/secret-1-mastery.jpg",
     },
     {
@@ -121,7 +121,7 @@ const THREE_SECRETS = {
       label: "SECRET #1 — MASTERY",
       title: "Learn the right techniques in the right sequence",
       myth: "Most people believe more tutorials will eventually add up.",
-      truth: "You'll see why random tutorials create confusion, and how structured learning accelerates progress — technique sequencing, premium skill development, a portfolio-building mindset and moving beyond random projects."
+      truth: "You'll see why random tutorials create confusion, and how structured resin art learning accelerates progress — technique sequencing, premium skill development, a portfolio-building mindset and moving beyond random projects."
     },
     {
       label: "SECRET #2 — MINDSET",

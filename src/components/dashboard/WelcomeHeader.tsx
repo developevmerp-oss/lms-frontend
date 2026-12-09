@@ -27,7 +27,131 @@ interface WelcomeHeaderProps {
   salesRecords?: any[];
   notifications?: any[];
   onOpenProfile?: () => void;
+  hideActivityCard?: boolean;
 }
+
+export const ActivityDaysCard = ({
+  weekStatus = [],
+  streak = 0,
+}: {
+  weekStatus?: any[];
+  streak?: number;
+}) => {
+  const [todayChecked, setTodayChecked] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("habit_today_checked_" + new Date().toDateString());
+        if (stored !== null) return stored === "true";
+      } catch (_) { }
+    }
+    return true;
+  });
+
+  const handleToggleToday = () => {
+    const next = !todayChecked;
+    setTodayChecked(next);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("habit_today_checked_" + new Date().toDateString(), String(next));
+      } catch (_) { }
+    }
+  };
+
+  const formatMMDDYYYY = (d: Date) => {
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    return `${mm}-${dd}-${yyyy}`;
+  };
+
+  const daysOfWeek = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const weekDaysWithDates = (() => {
+    const now = new Date();
+    const currentDayIndex = (now.getDay() + 6) % 7;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - currentDayIndex);
+
+    return daysOfWeek.map((dayName, idx) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + idx);
+      const isToday = d.toDateString() === now.toDateString();
+      return {
+        day: dayName,
+        dateNum: d.getDate(),
+        fullDate: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+        isToday,
+      };
+    });
+  })();
+
+  const currentDayIndex = (new Date().getDay() + 6) % 7;
+  const dayItems = weekDaysWithDates.map((item, i) => {
+    const isPastDay = i < currentDayIndex;
+    const isToday = item.isToday;
+    const isCompleted = isToday
+      ? todayChecked
+      : (weekStatus && weekStatus[i]?.status === "completed") ||
+        (streak > 0 && isPastDay) ||
+        isPastDay;
+    return { ...item, isPastDay, isCompleted };
+  });
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.2 }}
+      className="bg-white/95 border border-[#ecdccb] rounded-2xl p-4 sm:p-5 h-full min-h-[7rem] shadow-[0_8px_20px_-10px_rgba(90,55,20,0.06)] flex flex-col justify-between"
+    >
+      <div className="flex items-center justify-between mb-2 sm:mb-2.5">
+        <p className="text-xs text-stone-500 font-medium">Activity</p>
+        <span className="text-xs font-bold text-[#c4431d] bg-[#fff2ea] px-2 py-0.5 rounded-md border border-[#fbdcd0] font-mono">
+          {formatMMDDYYYY(new Date())}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+        {dayItems.map((item) => (
+          <div
+            key={item.day}
+            onClick={item.isToday ? handleToggleToday : undefined}
+            className={`rounded-xl py-2 px-0.5 flex flex-col items-center justify-center gap-1.5 border transition-all min-w-0 ${
+              item.isToday
+                ? "bg-[#fde5d6] border-[#f5c7ae] shadow-2xs cursor-pointer select-none group"
+                : "bg-white border-[#f2e6df] cursor-default"
+            }`}
+            title={
+              item.isToday
+                ? `Today (${formatMMDDYYYY(new Date())}) - Click to toggle`
+                : `${item.day}`
+            }
+          >
+            <span
+              className={`text-xs font-bold text-center truncate ${
+                item.isToday ? "text-[#7c2d12]" : "text-stone-800"
+              }`}
+            >
+              {item.day}
+            </span>
+            <div
+              className={`w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full flex items-center justify-center transition-all ${
+                item.isCompleted
+                  ? "bg-[#e86034] text-white shadow-2xs"
+                  : "border border-stone-300 bg-white"
+              } ${
+                item.isToday
+                  ? "ring-2 ring-[#c4431d]/25 group-hover:scale-110 active:scale-95 cursor-pointer"
+                  : "opacity-90"
+              }`}
+            >
+              {item.isCompleted && <Check size={11} strokeWidth={3} />}
+            </div>
+          </div>
+        ))}
+      </div>
+    </motion.div>
+  );
+};
 
 export const WelcomeHeader = ({
   user,
@@ -38,6 +162,7 @@ export const WelcomeHeader = ({
   currentTier,
   notifications = [],
   onOpenProfile,
+  hideActivityCard = false,
 }: WelcomeHeaderProps) => {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
@@ -207,8 +332,12 @@ export const WelcomeHeader = ({
         </div>
       </div>
 
-      {/* Row 1: 4 Cards (All cards unified in one size and height) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 md:gap-5 items-stretch">
+      {/* Row 1: 4 Cards (or 3 Cards when Activity card is shown beside the highlights slider) */}
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 ${
+          hideActivityCard ? "lg:grid-cols-3" : "lg:grid-cols-4"
+        } gap-3.5 sm:gap-4 md:gap-5 items-stretch`}
+      >
         {/* Card 1: Current Level */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -276,72 +405,10 @@ export const WelcomeHeader = ({
           </div>
         </motion.div>
 
-        {/* Card 4: Mon - Sun Days of Week Tracker with Top Right mm-dd-yyyy Date */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="bg-white/95 border border-[#ecdccb] rounded-2xl p-4 sm:p-4.5 h-full min-h-[108px] sm:min-h-[114px] shadow-[0_8px_20px_-10px_rgba(90,55,20,0.06)] flex flex-col justify-between"
-        >
-          {/* Card Top: Activity Label on Left, mm-dd-yyyy Date on Right */}
-          <div className="flex items-center justify-between mb-2 sm:mb-2.5">
-            <p className="text-xs text-stone-500 font-medium">Activity</p>
-            <span className="text-xs font-bold text-[#c4431d] bg-[#fff2ea] px-2 py-0.5 rounded-md border border-[#fbdcd0] font-mono">
-              {formatMMDDYYYY(new Date())}
-            </span>
-          </div>
-
-          {/* Row of 7 Days: Mon - Sun */}
-          <div className="flex items-center justify-between gap-1">
-            {weekDaysWithDates.map((item, i) => {
-              const currentDayIndex = (new Date().getDay() + 6) % 7;
-              const isPastDay = i < currentDayIndex;
-              const isToday = item.isToday;
-
-              const isCompleted = isToday
-                ? todayChecked
-                : (weekStatus && weekStatus[i]?.status === "completed") ||
-                  (streak > 0 && isPastDay) ||
-                  isPastDay;
-
-              return (
-                <div
-                  key={item.day}
-                  onClick={isToday ? handleToggleToday : undefined}
-                  className={`flex flex-col items-center gap-1.5 flex-1 min-w-0 ${
-                    isToday ? "cursor-pointer select-none group" : "cursor-default"
-                  }`}
-                  title={
-                    isToday
-                      ? `Today (${formatMMDDYYYY(new Date())}) - Click to toggle`
-                      : `${item.day}`
-                  }
-                >
-                  <span
-                    className={`text-[0.6875rem] font-bold text-center truncate ${
-                      isToday ? "text-[#c4431d]" : "text-stone-400"
-                    }`}
-                  >
-                    {item.day}
-                  </span>
-                  <div
-                    className={`w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full flex items-center justify-center transition-all ${
-                      isCompleted
-                        ? "bg-[#e86034] text-white shadow-2xs"
-                        : "border border-stone-300 bg-transparent"
-                    } ${
-                      isToday
-                        ? "ring-2 ring-[#c4431d]/30 group-hover:scale-110 active:scale-95 cursor-pointer"
-                        : "opacity-80"
-                    }`}
-                  >
-                    {isCompleted && <Check size={11} strokeWidth={3} />}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </motion.div>
+        {/* Card 4: Mon - Sun Days of Week Tracker (shown here when highlights slider is hidden) */}
+        {!hideActivityCard && (
+          <ActivityDaysCard weekStatus={weekStatus} streak={streak} />
+        )}
       </div>
     </div>
   );

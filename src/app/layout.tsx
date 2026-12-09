@@ -12,9 +12,61 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-display" });
 const nunito = Nunito_Sans({ subsets: ["latin"], variable: "--font-landing" });
 const caveat = Caveat({ subsets: ["latin"], variable: "--font-script" });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://ravishingarthub.com";
+
 export const metadata: Metadata = {
-  title: "Ravishing Art Hub",
-  description: "Learn and master digital and traditional art.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Ravishing Art Hub | Online Resin Art Courses & Business Academy",
+    template: "%s | Ravishing Art Hub",
+  },
+  description:
+    "Learn resin art online at Ravishing Art Hub with Vrajangna Patel. Master epoxy resin casting, ocean wave art, geode clocks, bridal varmala floral preservation, and build a profitable creative business.",
+  keywords: [
+    "Ravishing Art Hub",
+    "Vrajangna Patel",
+    "online resin art courses",
+    "resin art classes India",
+    "epoxy resin art training",
+    "bridal varmala preservation",
+    "floral resin preservation",
+    "geode resin art",
+    "ocean wave resin art",
+    "resin art business coaching",
+  ],
+  authors: [{ name: "Vrajangna Patel", url: siteUrl }],
+  creator: "Ravishing Art Hub Learning Academy",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: siteUrl,
+    siteName: "Ravishing Art Hub",
+    title: "Ravishing Art Hub | Online Resin Art Courses & Business Academy",
+    description:
+      "Master epoxy resin art, floral preservation, geode clocks, and ocean wave pouring with structured online classes and business mentorship.",
+    images: [
+      {
+        url: "/images/hero/hero-studio-bg.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Ravishing Art Hub Resin Art Studio",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Ravishing Art Hub | Online Resin Art Courses & Business Academy",
+    description:
+      "Learn resin art online with Vrajangna Patel — from bubble-free epoxy casting to launching your creative studio.",
+    images: ["/images/hero/hero-studio-bg.jpg"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   icons: {
     icon: "/new_favicon.png",
     shortcut: "/new_favicon.png",

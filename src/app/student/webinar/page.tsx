@@ -22,6 +22,7 @@ import {
   X,
   Loader2,
   AlertCircle,
+  Lock,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -86,7 +87,7 @@ const studentWebinarSchema: Yup.ObjectSchema<StudentWebinarFormData> = Yup.objec
 });
 
 export default function StudentWebinarPage() {
-  const { user, token, logout } = useAuth();
+  const { user, token, logout, refreshUser } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [webinars, setWebinars] = useState<WebinarEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -204,14 +205,22 @@ export default function StudentWebinarPage() {
 
   useEffect(() => {
     fetchData();
+    if (token) {
+      refreshUser();
+    }
   }, [token]);
+
+  const profileEmail = (user?.email || stats?.email || "").trim();
+  const profilePhone = sanitizeInitialPhone(user?.phone || stats?.phone || "");
+  const isEmailLocked = Boolean(profileEmail);
+  const isPhoneLocked = Boolean(profilePhone);
 
   const openRegisterModal = (webinar: WebinarEvent) => {
     setRegError("");
     resetRegForm({
       name: user?.name || stats?.name || "",
-      email: user?.email || stats?.email || "",
-      phone: sanitizeInitialPhone(user?.phone || stats?.phone || ""),
+      email: profileEmail,
+      phone: profilePhone,
       city: user?.city || stats?.city || "",
       challenge: "",
     });
@@ -233,8 +242,8 @@ export default function StudentWebinarPage() {
         },
         body: JSON.stringify({
           name: formValues.name.trim(),
-          email: formValues.email.trim(),
-          phone: formValues.phone.trim(),
+          email: (isEmailLocked ? profileEmail : formValues.email).trim(),
+          phone: (isPhoneLocked ? profilePhone : formValues.phone).trim(),
           city: (formValues.city || "").trim(),
           challenge: (formValues.challenge || "").trim(),
         }),
@@ -279,11 +288,18 @@ export default function StudentWebinarPage() {
       (w.description || "").toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const isWebinarUpcomingOrLive = (w: WebinarEvent) => {
+    if (w.status === "completed" || w.status === "cancelled") return false;
+    const startMs = new Date(w.scheduledAt).getTime();
+    const durationMs = (Number(w.durationMinutes) || 90) * 60 * 1000;
+    return !isNaN(startMs) && startMs + durationMs >= nowTime;
+  };
+
   const upcomingWebinars = filteredWebinars
-    .filter((w) => new Date(w.scheduledAt).getTime() >= nowTime || w.status === "live")
+    .filter(isWebinarUpcomingOrLive)
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
   const pastWebinars = filteredWebinars
-    .filter((w) => new Date(w.scheduledAt).getTime() < nowTime && w.status !== "live")
+    .filter((w) => !isWebinarUpcomingOrLive(w))
     .sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime());
 
   const effectiveLevel = user?.membershipLevel || stats?.membershipLevel || "GENERAL";
@@ -723,14 +739,30 @@ export default function StudentWebinarPage() {
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
                   Email Address <span className="text-red-500">*</span>
+                  {isEmailLocked && (
+                    <span className="ml-1.5 text-[11px] font-medium text-stone-400">(from profile)</span>
+                  )}
                 </label>
-                <input
-                  type="email"
-                  placeholder="name@example.com"
-                  {...registerField("email")}
-                  className={`w-full bg-[#fcfaf7] border rounded-xl px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#c4431d] ${regErrors.email ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                <div className="relative">
+                  <input
+                    type="email"
+                    placeholder="name@example.com"
+                    readOnly={isEmailLocked}
+                    tabIndex={isEmailLocked ? -1 : undefined}
+                    aria-readonly={isEmailLocked}
+                    {...registerField("email")}
+                    className={`w-full border rounded-xl px-3.5 py-2.5 text-sm outline-none ${
+                      isEmailLocked
+                        ? "bg-stone-100 border-stone-200 text-stone-500 font-medium cursor-not-allowed select-none pr-9"
+                        : `bg-[#fcfaf7] text-stone-900 focus:border-[#c4431d] ${
+                            regErrors.email ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                          }`
                     }`}
-                />
+                  />
+                  {isEmailLocked && (
+                    <Lock size={14} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                  )}
+                </div>
                 {regErrors.email && (
                   <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
                     <AlertCircle size={13} className="shrink-0 text-rose-500" />
@@ -742,6 +774,9 @@ export default function StudentWebinarPage() {
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
                   WhatsApp Phone Number <span className="text-red-500">*</span>
+                  {isPhoneLocked && (
+                    <span className="ml-1.5 text-[11px] font-medium text-stone-400">(from profile)</span>
+                  )}
                 </label>
                 <div className="relative">
                   <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 z-10 select-none">
@@ -753,13 +788,24 @@ export default function StudentWebinarPage() {
                     type="tel"
                     inputMode="numeric"
                     maxLength={10}
+                    readOnly={isPhoneLocked}
+                    tabIndex={isPhoneLocked ? -1 : undefined}
+                    aria-readonly={isPhoneLocked}
                     value={watchPhone || ""}
-                    onKeyDown={handlePhoneKeyDown}
-                    onChange={handlePhoneChange}
+                    onKeyDown={isPhoneLocked ? undefined : handlePhoneKeyDown}
+                    onChange={isPhoneLocked ? undefined : handlePhoneChange}
                     placeholder="9876543210"
-                    className={`w-full bg-[#fcfaf7] border rounded-xl pl-[76px] pr-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#c4431d] ${regErrors.phone ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
-                      }`}
+                    className={`w-full border rounded-xl pl-[76px] py-2.5 text-sm outline-none ${
+                      isPhoneLocked
+                        ? "bg-stone-100 border-stone-200 text-stone-500 font-medium cursor-not-allowed select-none pr-9"
+                        : `bg-[#fcfaf7] text-stone-900 pr-3.5 focus:border-[#c4431d] ${
+                            regErrors.phone ? "border-rose-500 ring-1 ring-rose-400/40" : "border-stone-300"
+                          }`
+                    }`}
                   />
+                  {isPhoneLocked && (
+                    <Lock size={14} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                  )}
                 </div>
                 {regErrors.phone && (
                   <p className="mt-1 text-xs font-semibold text-rose-600 flex items-center gap-1.5" role="alert">
