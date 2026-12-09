@@ -130,17 +130,14 @@ export default function StudentEventsPage() {
   const isClassActiveOrUpcoming = (e: any) => {
     // 1. Explicitly completed or cancelled classes go to past
     if (e.status === "completed" || e.status === "cancelled") return false;
-    // 2. Explicitly live or upcoming classes set by admin are always upcoming/active
-    if (e.status === "live" || e.status === "upcoming") return true;
 
-    // 3. Check if current time is before the class end time (start + duration)
+    // 2. Check if current time is past the class end time (start + duration)
     const startTime = new Date(e.scheduledAt).getTime();
     const durationMs = (Number(e.durationMinutes) || 60) * 60 * 1000;
-    if (nowTime <= startTime + durationMs) return true;
+    if (!isNaN(startTime) && nowTime > startTime + durationMs) return false;
 
-    // 4. If scheduled today (within 18 hours) and has a meeting URL, keep active
-    const eighteenHoursAgo = nowTime - 18 * 60 * 60 * 1000;
-    if (startTime >= eighteenHoursAgo && e.meetingUrl) return true;
+    // 3. Active live or upcoming classes within their scheduled window
+    if (e.status === "live" || e.status === "upcoming") return true;
 
     return false;
   };

@@ -521,7 +521,11 @@ export default function LandingHero2() {
 
       <section className={`lh2${entered ? " is-in" : ""}`} aria-label="Ravishing Art">
         <div className="lh2-bg" ref={bgRef}>
-          <img src="/images/hero/hero-studio-bg.jpg" alt="" fetchPriority="high" />
+          <img
+            src="/images/hero/hero-studio-bg.jpg"
+            alt="Ravishing Art Hub resin art studio and handcrafted epoxy resin artworks"
+            fetchPriority="high"
+          />
           <div className="lh2-shade" />
         </div>
 

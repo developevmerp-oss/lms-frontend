@@ -185,7 +185,17 @@ export default function AdminWebinarCRM() {
     setIsEventModalOpen(true);
   };
 
+  const isWebinarCompleted = (event: any) => {
+    if (event.status === "completed") return true;
+    const startMs = new Date(event.scheduledAt).getTime();
+    const durationMs = (Number(event.durationMinutes) || 90) * 60 * 1000;
+    return !isNaN(startMs) && Date.now() > startMs + durationMs;
+  };
+
   const handleOpenEditModal = (event: any) => {
+    if (isWebinarCompleted(event)) {
+      return;
+    }
     setEditingEvent(event);
     setSaveError("");
     setIsSavingEvent(false);
@@ -205,6 +215,10 @@ export default function AdminWebinarCRM() {
 
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingEvent && eventForm.scheduledAt && new Date(eventForm.scheduledAt).getTime() < Date.now() - 60 * 1000) {
+      setSaveError("Please select a current or future date and time.");
+      return;
+    }
     setIsSavingEvent(true);
     setSaveError("");
     try {
@@ -515,7 +529,8 @@ export default function AdminWebinarCRM() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {events.map((e) => {
                   const date = new Date(e.scheduledAt);
-                  const isUpcoming = date.getTime() > nowMs;
+                  const isCompleted = isWebinarCompleted(e);
+                  const isUpcoming = !isCompleted && (e.status === "upcoming" || date.getTime() > nowMs);
 
                   return (
                     <div
@@ -526,24 +541,26 @@ export default function AdminWebinarCRM() {
                         <div className="flex justify-between items-start gap-3">
                           <span
                             className={`text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
-                              e.status === "live"
+                              !isCompleted && e.status === "live"
                                 ? "bg-red-500/20 text-red-400 border-red-500/30 animate-pulse"
-                                : isUpcoming
+                                : !isCompleted && isUpcoming
                                 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
                                 : "bg-stone-100 text-stone-600 border-stone-200"
                             }`}
                           >
-                            {e.status === "live" ? "🔴 Live Broadcast" : isUpcoming ? "🟢 Upcoming Session" : "Completed"}
+                            {!isCompleted && e.status === "live" ? "🔴 Live Broadcast" : !isCompleted && isUpcoming ? "🟢 Upcoming Session" : "Completed"}
                           </span>
 
                           <div className="flex items-center gap-1">
-                            <button
-                              onClick={() => handleOpenEditModal(e)}
-                              className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 transition-colors cursor-pointer"
-                              title="Edit Webinar"
-                            >
-                              <Edit size={14} />
-                            </button>
+                            {!isCompleted && (
+                              <button
+                                onClick={() => handleOpenEditModal(e)}
+                                className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 transition-colors cursor-pointer"
+                                title="Edit Webinar"
+                              >
+                                <Edit size={14} />
+                              </button>
+                            )}
                             <button
                               onClick={() => handleDeleteEvent(e.id)}
                               className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-colors cursor-pointer"
@@ -905,6 +922,7 @@ export default function AdminWebinarCRM() {
                   </label>
                   <input
                     type="datetime-local"
+                    min={!editingEvent ? formatForDateTimeLocal(new Date()) : undefined}
                     value={eventForm.scheduledAt}
                     onChange={e => setEventForm(prev => ({ ...prev, scheduledAt: e.target.value }))}
                     className="w-full px-4 py-2.5 rounded-xl bg-[#fcfaf7] border border-stone-300 text-stone-900 text-sm focus:outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors"
