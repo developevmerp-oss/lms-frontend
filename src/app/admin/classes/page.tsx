@@ -39,6 +39,9 @@ interface LiveClass {
   scheduledAt: string;
   durationMinutes: number;
   meetingUrl?: string;
+  zoomMeetingId?: string | null;
+  zoomPasscode?: string | null;
+  zoomStartUrl?: string | null;
   recordingUrl?: string;
   targetLevel: string;
   status: "upcoming" | "live" | "completed" | "cancelled";
@@ -68,6 +71,7 @@ export default function AdminClassesPage() {
     scheduledAt: "",
     durationMinutes: 60,
     meetingUrl: "",
+    createZoomMeeting: false,
     recordingUrl: "",
     targetLevel: "All",
     status: "upcoming" as "upcoming" | "live" | "completed" | "cancelled",
@@ -283,7 +287,8 @@ export default function AdminClassesPage() {
       description: "",
       scheduledAt: formatIsoForLocalInput(inTwoDays),
       durationMinutes: 60,
-      meetingUrl: "https://zoom.us/j/your-meeting-id",
+      meetingUrl: "",
+      createZoomMeeting: true,
       recordingUrl: "",
       targetLevel: "All",
       status: "upcoming",
@@ -323,6 +328,7 @@ export default function AdminClassesPage() {
       scheduledAt: formatIsoForLocalInput(cls.scheduledAt),
       durationMinutes: cls.durationMinutes || 60,
       meetingUrl: cls.meetingUrl || "",
+      createZoomMeeting: false,
       recordingUrl: cls.recordingUrl || "",
       targetLevel: cls.targetLevel || "All",
       status: cls.status || "upcoming",
@@ -355,6 +361,7 @@ export default function AdminClassesPage() {
         scheduledAt: new Date(formData.scheduledAt).toISOString(),
         durationMinutes: Number(formData.durationMinutes) || 60,
         meetingUrl: formData.meetingUrl.trim(),
+        createZoomMeeting: formData.createZoomMeeting && !editingClass?.zoomMeetingId,
         recordingUrl: formData.recordingUrl.trim(),
         targetLevel: targetLevelString,
         status: formData.status,
@@ -379,9 +386,16 @@ export default function AdminClassesPage() {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        showSuccess(editingClass ? "Live class updated successfully!" : "New live class scheduled and notifications sent!");
         setIsModalOpen(false);
         fetchClasses();
+        if (data.zoomError) {
+          // The class is saved either way; tell the admin plainly why the Zoom meeting could not be made
+          showError(`Class saved, but ${data.zoomError}`);
+        } else if (data.zoomCreated) {
+          showSuccess("Live class scheduled with a new Zoom meeting. Students now see the Join button.");
+        } else {
+          showSuccess(editingClass ? "Live class updated successfully!" : "New live class scheduled and notifications sent!");
+        }
       } else {
         showError(data.message || "Failed to save class");
       }
@@ -681,17 +695,30 @@ export default function AdminClassesPage() {
                     </div>
                   </div>
 
+                  {cls.zoomPasscode && (
+                    <p className="text-[11px] text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                      <span>
+                        Meeting password: <span className="select-all font-mono font-bold text-stone-800">{cls.zoomPasscode}</span>
+                      </span>
+                      {cls.zoomMeetingId && (
+                        <span>
+                          ID: <span className="select-all font-mono font-semibold text-stone-700">{String(cls.zoomMeetingId).replace(/(\d{3})(\d{4})(\d+)/, "$1 $2 $3")}</span>
+                        </span>
+                      )}
+                    </p>
+                  )}
+
                   {/* Bottom Action Row */}
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1">
-                    {cls.meetingUrl && (
+                    {(cls.zoomStartUrl || cls.meetingUrl) && (
                       <a
-                        href={cls.meetingUrl}
+                        href={cls.zoomStartUrl || cls.meetingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex-1 min-w-[6.25rem] h-10 px-3.5 rounded-full bg-gradient-to-r from-[#942008] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-black text-xs shadow-md shadow-[#c4431d]/25 inline-flex items-center justify-center gap-1.5 transition-all hover:scale-[1.02] cursor-pointer whitespace-nowrap"
                       >
                         <ExternalLink size={14} className="shrink-0" />
-                        <span>Join Call</span>
+                        <span>{cls.zoomStartUrl ? "Start as Host" : "Join Call"}</span>
                       </a>
                     )}
 
@@ -918,6 +945,37 @@ export default function AdminClassesPage() {
                     <option value="cancelled">Cancelled</option>
                   </select>
                 </div>
+
+                {editingClass?.zoomMeetingId ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 leading-relaxed">
+                    <strong>Zoom meeting created by the system</strong> (ID {editingClass.zoomMeetingId}
+                    {editingClass.zoomPasscode && (
+                      <>
+                        , password <span className="select-all font-mono font-bold">{editingClass.zoomPasscode}</span>
+                      </>
+                    )}
+                    ). Changing the title, description, date or duration updates the Zoom meeting automatically.
+                  </div>
+                ) : (
+                  <label className="flex items-start gap-3 rounded-xl border border-[#f0c9b4] bg-[#fff7f2] px-4 py-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.createZoomMeeting}
+                      onChange={(e) => setFormData({ ...formData, createZoomMeeting: e.target.checked })}
+                      className="mt-0.5 h-4 w-4 accent-[#c4431d]"
+                    />
+                    <span className="text-xs text-stone-800">
+                      <strong className="text-sm">Create the Zoom meeting automatically</strong>
+                      <span className="block text-stone-500 mt-0.5">
+                        Needs a future date. Students see a Join button (with the meeting password under it) in their panel.
+                        If Zoom is not connected the class is still saved and you can paste a link below.{" "}
+                        <a href="/admin/zoom-setup" className="text-[#c4431d] font-semibold underline">
+                          Connect Zoom →
+                        </a>
+                      </span>
+                    </span>
+                  </label>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1.5">Live Meeting URL (Zoom / Google Meet)</label>

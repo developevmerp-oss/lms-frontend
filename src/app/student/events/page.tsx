@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { StudentNav, getLevelCode } from "@/components/layout/StudentNav";
 import { CardGridSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
+import { MeetingPassword } from "@/components/zoom/MeetingPassword";
 import {
   Calendar,
   Video,
@@ -99,15 +100,13 @@ export default function StudentEventsPage() {
         fetchData();
 
         // Open live meeting
-        const urlToOpen = data.meetingUrl || meetingUrl || "https://zoom.us";
-        window.open(urlToOpen, "_blank");
-      } else {
-        const urlToOpen = meetingUrl || "https://zoom.us";
-        window.open(urlToOpen, "_blank");
+        const urlToOpen = data.meetingUrl || meetingUrl;
+        if (urlToOpen) window.open(urlToOpen, "_blank");
+      } else if (meetingUrl) {
+        window.open(meetingUrl, "_blank");
       }
     } catch (err) {
-      const urlToOpen = meetingUrl || "https://zoom.us";
-      window.open(urlToOpen, "_blank");
+      if (meetingUrl) window.open(meetingUrl, "_blank");
     } finally {
       setJoiningClassId(null);
     }
@@ -288,24 +287,33 @@ export default function StudentEventsPage() {
                   </div>
 
                   {isClassEligibleForStudent(ev) ? (
-                    <button
-                      onClick={() => handleJoinClass(ev.id, ev.meetingUrl)}
-                      disabled={joiningClassId === ev.id}
-                      className="self-start inline-flex items-center gap-1.5 bg-gradient-to-r from-[#b53310] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs py-2 px-3.5 sm:px-4 rounded-xl shadow-sm hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50"
-                    >
-                      {joiningClassId === ev.id ? (
-                        <Loader2 size={14} className="animate-spin" />
+                    <div className="space-y-2">
+                      {ev.meetingUrl ? (
+                        <button
+                          onClick={() => handleJoinClass(ev.id, ev.meetingUrl)}
+                          disabled={joiningClassId === ev.id}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#b53310] via-[#c4431d] to-[#ea580c] hover:opacity-95 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-sm hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {joiningClassId === ev.id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Video size={14} />
+                          )}
+                          <span>
+                            {joiningClassId === ev.id
+                              ? "Recording Attendance..."
+                              : ev.isAttended
+                              ? "Re-Join Live Class"
+                              : "Join Live Class (+100 XP)"}
+                          </span>
+                        </button>
                       ) : (
-                        <Video size={14} />
+                        <div className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 py-2.5 px-4 text-xs font-semibold text-stone-500">
+                          <Clock size={14} className="shrink-0" /> Join button appears here soon
+                        </div>
                       )}
-                      <span>
-                        {joiningClassId === ev.id
-                          ? "Recording Attendance..."
-                          : ev.isAttended
-                          ? "Re-Join Live Class"
-                          : "Join Live Class (+100 XP)"}
-                      </span>
-                    </button>
+                      {ev.meetingUrl && <MeetingPassword passcode={ev.zoomPasscode} meetingId={ev.zoomMeetingId} />}
+                    </div>
                   ) : (
                     <div className="w-full flex items-center justify-between gap-2 p-3 rounded-xl bg-[#faf8f5] border border-stone-200">
                       <div className="text-left">
@@ -382,6 +390,7 @@ export default function StudentEventsPage() {
                           <Video size={14} /> Join Live Meeting Room
                         </button>
                       )}
+                      {ev.meetingUrl && <MeetingPassword passcode={ev.zoomPasscode} meetingId={ev.zoomMeetingId} />}
                       <div className="text-center py-2 text-xs text-slate-500 border border-dashed border-stone-200 rounded-xl">
                         Replay processing by mentor
                       </div>

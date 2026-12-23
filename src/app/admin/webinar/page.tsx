@@ -41,8 +41,10 @@ export default function AdminWebinarCRM() {
   const [editingEvent, setEditingEvent] = useState<any>(null);
   const [eventForm, setEventForm] = useState({
     title: "Resin Mastery Masterclass — Live with Vrajangna Patel",
+    description: "",
     scheduledAt: "",
     durationMinutes: 90,
+    createZoomMeeting: false,
     zoomJoinUrl: "",
     whatsappGroupUrl: "",
     prepVideoUrl: "",
@@ -173,8 +175,10 @@ export default function AdminWebinarCRM() {
 
     setEventForm({
       title: "Resin Mastery Masterclass — Live with Vrajangna Patel",
+      description: "",
       scheduledAt: formatForDateTimeLocal(nextSunday),
       durationMinutes: 90,
+      createZoomMeeting: true,
       zoomJoinUrl: "",
       whatsappGroupUrl: "",
       prepVideoUrl: "",
@@ -201,8 +205,10 @@ export default function AdminWebinarCRM() {
     setIsSavingEvent(false);
     setEventForm({
       title: event.title,
+      description: event.description || "",
       scheduledAt: formatForDateTimeLocal(event.scheduledAt),
       durationMinutes: event.durationMinutes || 90,
+      createZoomMeeting: false,
       zoomJoinUrl: event.zoomJoinUrl || "",
       whatsappGroupUrl: event.whatsappGroupUrl || "",
       prepVideoUrl: event.prepVideoUrl || "",
@@ -251,6 +257,10 @@ export default function AdminWebinarCRM() {
       if (res.ok) {
         setIsEventModalOpen(false);
         fetchEvents();
+        // The webinar is saved either way. If Zoom could not create/update the meeting, say why in plain words
+        if (data.zoomError) {
+          window.alert(`Webinar saved.\n\nBut: ${data.zoomError}\n\nYou can paste a Zoom link by hand in the webinar and save again.`);
+        }
       } else {
         setSaveError(data.message || `Failed to save changes (${res.status}). Please try again.`);
       }
@@ -607,6 +617,35 @@ export default function AdminWebinarCRM() {
                             </p>
                           )}
 
+                          {(e.zoomMeetingId || e.zoomPasscode) && (
+                            <p className="flex items-center gap-2 flex-wrap">
+                              <Video size={14} className="text-blue-400 shrink-0" />
+                              {e.zoomMeetingId && (
+                                <span>
+                                  <strong>Meeting ID:</strong>{" "}
+                                  <span className="select-all font-mono">
+                                    {String(e.zoomMeetingId).replace(/(\d{3})(\d{4})(\d+)/, "$1 $2 $3")}
+                                  </span>
+                                </span>
+                              )}
+                              {e.zoomPasscode && (
+                                <span>
+                                  <strong>Passcode:</strong> <span className="select-all font-mono">{e.zoomPasscode}</span>
+                                </span>
+                              )}
+                            </p>
+                          )}
+
+                          {e.zoomStartUrl && (
+                            <p className="flex items-center gap-2">
+                              <Video size={14} className="text-amber-400 shrink-0" />
+                              <strong>Host:</strong>{" "}
+                              <a href={e.zoomStartUrl} target="_blank" rel="noopener noreferrer" className="text-amber-400 underline font-semibold">
+                                Start meeting as host (admin only)
+                              </a>
+                            </p>
+                          )}
+
                           {e.whatsappGroupUrl && (
                             <p className="flex items-center gap-2 truncate">
                               <MessageCircle size={14} className="text-green-400 shrink-0" />
@@ -915,6 +954,20 @@ export default function AdminWebinarCRM() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+                  Description <span className="font-normal normal-case text-stone-400">(shown in the Zoom meeting agenda)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  placeholder="What this webinar covers, who it is for, anything students should prepare…"
+                  value={eventForm.description}
+                  onChange={e => setEventForm(prev => ({ ...prev, description: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#fcfaf7] border border-stone-300 text-stone-900 text-sm focus:outline-none focus:border-[#c4431d] focus:ring-1 focus:ring-[#c4431d]/30 transition-colors resize-y"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
@@ -941,6 +994,50 @@ export default function AdminWebinarCRM() {
                   />
                 </div>
               </div>
+
+              {editingEvent?.zoomMeetingId ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 leading-relaxed">
+                  <strong>Zoom meeting created by the system</strong> (ID {editingEvent.zoomMeetingId}
+                  {editingEvent.zoomPasscode && (
+                    <>
+                      , passcode <span className="select-all font-mono font-bold">{editingEvent.zoomPasscode}</span>
+                    </>
+                  )}
+                  ). Changing the title, description, date or duration here updates the Zoom meeting automatically.
+                  {editingEvent.zoomStartUrl && (
+                    <>
+                      {" "}
+                      <a
+                        href={editingEvent.zoomStartUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold underline"
+                      >
+                        Start as host
+                      </a>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <label className="flex items-start gap-3 rounded-xl border border-[#f0c9b4] bg-[#fff7f2] px-4 py-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={eventForm.createZoomMeeting}
+                    onChange={e => setEventForm(prev => ({ ...prev, createZoomMeeting: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 accent-[#c4431d]"
+                  />
+                  <span className="text-sm text-stone-800">
+                    <strong>Create the Zoom meeting automatically</strong>
+                    <span className="block text-xs text-stone-500 mt-0.5">
+                      Needs a future date. The link is saved on this webinar and emailed to students who register.
+                      If Zoom is not connected, the webinar is still saved and you can paste a link below.{" "}
+                      <a href="/admin/zoom-setup" className="text-[#c4431d] font-semibold underline">
+                        Connect Zoom →
+                      </a>
+                    </span>
+                  </span>
+                </label>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">

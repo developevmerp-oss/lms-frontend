@@ -24,6 +24,7 @@ import {
   User,
   LogOut,
   Kanban,
+  CalendarClock,
 } from 'lucide-react';
 import { ProfileUpdateModal } from '@/components/profile/ProfileUpdateModal';
 import { AdminGlobalSearch } from '@/components/layout/AdminGlobalSearch';
@@ -48,6 +49,7 @@ const getAdminPageTitle = (path: string, customTitle?: string): string => {
   if (path.startsWith('/admin/sales')) return 'Student Revenue & Sales Monitor';
   if (path.startsWith('/admin/notifications')) return 'Targeted Broadcast Center';
   if (path.startsWith('/admin/webinar')) return 'Webinar Management & Leads CRM';
+  if (path.startsWith('/admin/zoom-setup')) return 'Connect Zoom';
   if (path.startsWith('/admin/marketing')) return 'Marketing & Tracking Manager';
   if (path.startsWith('/admin/ads')) return 'Meta & Google Ads Hub';
   if (path.startsWith('/admin/workflows')) return 'Automation Workflows Engine';
@@ -60,6 +62,7 @@ const getAdminPageTitle = (path: string, customTitle?: string): string => {
   if (path.startsWith('/admin/classes')) return 'Online Class & Attendance Management';
   if (path.startsWith('/admin/assignments')) return 'Assignment Management';
   if (path.startsWith('/admin/mentoring')) return 'Mentoring Center';
+  if (path.startsWith('/admin/one-to-one')) return '1:1 Consultations';
   if (path.startsWith('/admin/certificates')) return 'Certificate Management';
   if (path.startsWith('/admin/leaderboard')) return 'Platform Leaderboard';
   return 'Admin Command Center';
@@ -136,6 +139,7 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
     { name: 'Webinar Leads', path: '/admin/webinar', icon: Sparkles },
     { name: 'Payment Transactions', path: '/admin/payments', icon: IndianRupee },
     { name: 'All Students', path: '/admin/students', icon: Users },
+    { name: 'Zoom Setup', path: '/admin/zoom-setup', icon: Video },
     { name: 'Marketing & Tracking', path: '/admin/marketing', icon: Megaphone },
     { name: 'Meta & Google Ads', path: '/admin/ads', icon: Target },
     { name: 'Automation Workflows', path: '/admin/workflows', icon: Sparkles },
@@ -155,6 +159,7 @@ export const AdminNav = ({ user, logout, title }: AdminNavProps) => {
     { name: 'Live Classes & Attenda...', path: '/admin/classes', icon: Video },
     { name: 'Assignments', path: '/admin/assignments', icon: ClipboardList },
     { name: 'Mentoring Center', path: '/admin/mentoring', icon: Video },
+    { name: '1:1 Consultations', path: '/admin/one-to-one', icon: CalendarClock },
     { name: 'Certificates', path: '/admin/certificates', icon: Award },
   ];
 

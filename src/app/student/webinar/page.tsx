@@ -32,6 +32,7 @@ import { CardGridSkeleton } from "@/components/ui/SkeletonLoader";
 import { API_BASE_URL } from "@/config/api";
 import { TierPurchaseModal } from "@/components/membership/TierPurchaseModal";
 import { IndiaFlag } from "@/components/ui/IndiaFlag";
+import { MeetingPassword } from "@/components/zoom/MeetingPassword";
 
 interface WebinarEvent {
   id: string;
@@ -40,6 +41,8 @@ interface WebinarEvent {
   scheduledAt: string;
   durationMinutes: number;
   zoomJoinUrl?: string;
+  zoomMeetingId?: string;
+  zoomPasscode?: string;
   whatsappGroupUrl?: string;
   prepVideoUrl?: string;
   totalSeats: number;
@@ -419,8 +422,8 @@ export default function StudentWebinarPage() {
                     ? scheduledDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
                     : "Sun, 22 Nov, 2026";
 
-                  const zoomUrl = webinar.zoomJoinUrl || "";
-                  const whatsappUrl = webinar.whatsappGroupUrl || "";
+                const zoomUrl = webinar.zoomJoinUrl || "";
+                const whatsappUrl = webinar.whatsappGroupUrl || "https://chat.whatsapp.com/sample-art-webinar-vip";
 
                   return (
                     <div
@@ -507,11 +510,13 @@ export default function StudentWebinarPage() {
                               <ExternalLink size={16} className="stroke-[2.2] shrink-0 opacity-90" />
                             </a>
                           ) : (
-                            <div className="w-full inline-flex items-center justify-between bg-stone-100 text-stone-700 font-bold text-xs sm:text-sm py-3 px-4 sm:px-5 rounded-2xl border border-stone-200">
-                              <Video size={18} className="stroke-[2.2] shrink-0 text-[#c4431d]" />
-                              <span className="whitespace-nowrap px-2 text-center flex-1">Zoom Link Emailed Before Class</span>
-                              <span className="w-4 shrink-0" aria-hidden="true" />
+                            <div className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-300 bg-stone-50 py-3 px-4 text-xs sm:text-sm font-semibold text-stone-500">
+                              <Clock size={16} className="shrink-0" /> Join button appears here soon
                             </div>
+                          )}
+
+                          {zoomUrl && webinar.isRegistered && (
+                            <MeetingPassword passcode={webinar.zoomPasscode} meetingId={webinar.zoomMeetingId} />
                           )}
 
                           {webinar.whatsappGroupUrl && (
