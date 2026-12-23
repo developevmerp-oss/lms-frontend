@@ -27,6 +27,7 @@ import {
   ChevronUp,
   Users,
   TrendingUp,
+  CalendarClock,
 } from 'lucide-react';
 import { ProfileUpdateModal } from '@/components/profile/ProfileUpdateModal';
 import { AccessLockModal } from '@/components/layout/AccessLockModal';
@@ -53,6 +54,7 @@ const getStudentPageTitle = (path: string, customTitle?: string): string => {
   if (path.startsWith('/student/courses')) return 'Course Library & Video Modules';
   if (path.startsWith('/student/events')) return 'Live Coaching & Attendance Portal';
   if (path.startsWith('/student/webinar')) return 'Webinar Schedule Hub';
+  if (path.startsWith('/student/one-to-one')) return '1:1 Sessions';
   if (path.startsWith('/student/northstar')) return 'Northstar Revenue & Goal Tracker';
   if (path.startsWith('/student/rewards')) return 'Rewards Store';
   if (path.startsWith('/student/leaderboard')) return 'Global Leaderboard';
@@ -279,6 +281,15 @@ export const StudentNav = ({ user, level, points, logout, notifications = [], ti
           requiredLevel: 'General',
           requiredPoints: 0,
           description: 'Live Webinar registration details, Zoom link, VIP WhatsApp group, and preparation workshop video.',
+        },
+        {
+          name: '1:1 Sessions',
+          path: '/student/one-to-one',
+          icon: CalendarClock,
+          isAccessible: true,
+          requiredLevel: 'General',
+          requiredPoints: 0,
+          description: 'Request a private 1:1 class with your mentor, see the reply and join on Zoom.',
         },
       ],
     },
